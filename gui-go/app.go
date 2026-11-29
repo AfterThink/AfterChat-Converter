@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,9 @@ import (
 
 	"github.com/egoist/mygo"
 )
+
+//go:embed mygo.json
+var appConfigFS embed.FS
 
 // sidecarFS 内嵌 7 个 Rust 转换器 CLI（由 cmd/prepare-sidecars 从 workspace
 // 编译产物复制而来）。go:embed 把它们打进单个可执行文件，运行时解压到
@@ -77,7 +81,21 @@ type ConvertResult struct {
 // App 暴露给前端页面的服务。页面通过 window.mygo.call("App.Xxx", ...) 调用。
 type App struct{}
 
-func (App) Version() string { return mygo.App.Version() }
+func (App) Version() string {
+	if v := mygo.App.Version(); v != "" {
+		return v
+	}
+	// 裸 go build（dev / e2e）不经 mygo build 的 ldflags 注入版本，回退读配置
+	if data, err := appConfigFS.ReadFile("mygo.json"); err == nil {
+		var config struct {
+			Version string `json:"version"`
+		}
+		if json.Unmarshal(data, &config) == nil {
+			return config.Version
+		}
+	}
+	return ""
+}
 
 func (App) LaunchConfig() LaunchConfig {
 	return parseLaunchConfig()

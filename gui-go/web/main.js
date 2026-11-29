@@ -154,7 +154,7 @@ elements.btnLang.addEventListener("click", () => {
 // 关闭逻辑
 elements.btnClose.addEventListener("click", async () => {
   try {
-    await mygo.runtime().window.close();
+    await mygo.window.close();
   } catch (error) {
     console.error("Failed to close window", error);
   }
