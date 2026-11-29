@@ -54,8 +54,10 @@ jobs:
 
       - name: Check gui-go formatting
         working-directory: gui-go
-        run: gofmt -l . | Tee-Object -Variable unformatted ; if ($unformatted) { throw "unformatted Go files: $unformatted" }
         shell: pwsh
+        run: |
+          $unformatted = gofmt -l .
+          if ($unformatted) { throw "unformatted Go files: $unformatted" }
 
       - name: Vet gui-go
         working-directory: gui-go
