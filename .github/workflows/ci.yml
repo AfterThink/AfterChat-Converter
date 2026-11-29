@@ -38,10 +38,32 @@ jobs:
           $crate = (Get-Content gui/src-tauri/Cargo.toml |
                     Select-String -Pattern '^version\s*=\s*"([^"]+)"' |
                     Select-Object -First 1).Matches.Groups[1].Value
-          Write-Host "package.json=$pkg  tauri.conf.json=$tauri  Cargo.toml=$crate"
+          $mygo  = (Get-Content gui-go/mygo.json -Raw | ConvertFrom-Json).version
+          Write-Host "package.json=$pkg  tauri.conf.json=$tauri  Cargo.toml=$crate  mygo.json=$mygo"
           if ($pkg -ne $tauri -or $pkg -ne $crate) {
             throw "GUI version mismatch: package.json=$pkg, tauri.conf.json=$tauri, Cargo.toml=$crate"
           }
+          if ($pkg -ne $mygo) {
+            throw "GUI version mismatch: package.json=$pkg, gui-go/mygo.json=$mygo"
+          }
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: gui-go/go.mod
+
+      - name: Check gui-go formatting
+        working-directory: gui-go
+        run: gofmt -l . | Tee-Object -Variable unformatted ; if ($unformatted) { throw "unformatted Go files: $unformatted" }
+        shell: pwsh
+
+      - name: Vet gui-go
+        working-directory: gui-go
+        run: go vet ./...
+
+      - name: Test gui-go
+        working-directory: gui-go
+        run: go test ./...
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

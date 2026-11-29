@@ -1,0 +1,8 @@
+# mygo 构建产物
+build/
+.mygo/
+mygo.ts
+
+# sidecar 二进制由 cmd/prepare-sidecars 生成，不入库
+sidecars/*
+!sidecars/.gitkeep

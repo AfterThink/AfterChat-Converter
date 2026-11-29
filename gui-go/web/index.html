@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AfterChat Converter</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="main.js" defer></script>
+  </head>
+  <body>
+    <div class="app-container">
+      <div class="card" id="drop-card" data-phase="ready">
+        <!-- Header Actions -->
+        <header class="card-header" data-window-drag>
+          <div class="header-group">
+            <button class="icon-btn" id="btn-help" title="Help">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg>
+            </button>
+            <button class="icon-btn lang-badge" id="btn-lang" title="Switch Language" aria-label="Switch Language">
+              <span id="current-lang" class="lang-badge-text">EN</span>
+            </button>
+          </div>
+          
+          <div class="header-group">
+            <button class="icon-btn btn-close" id="btn-close" title="Close">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="card-content" data-window-drag>
+          <div
+            class="state-icon-wrapper"
+            id="state-icon"
+            role="button"
+            tabindex="0"
+            data-no-window-drag
+          >
+            <!-- Icon injected by JS -->
+          </div>
+          <p class="status-text" id="i18n-hint">Drop files here</p>
+          <div class="content-options">
+            <label class="toggle-switch content-toggle" id="output-preference" data-no-window-drag>
+              <span class="toggle-label" id="i18n-inplace">In-place</span>
+              <input type="checkbox" id="output-toggle" />
+              <div class="slider"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Footer / Actions -->
+        <div class="card-footer" data-window-drag>
+          <button class="action-btn hidden" id="reveal-button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="i18n-reveal">Reveal</span>
+          </button>
+          
+          <div class="error-panel hidden" id="details-panel" role="alert">
+            <div class="error-heading" id="i18n-error-title">Why it failed</div>
+            <pre id="details-text"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="modal-overlay" aria-hidden="true">
+      <div class="modal-content">
+        <button class="modal-close" id="modal-close">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <h2 class="modal-title">AfterChat Converter</h2>
+        <div class="modal-body">
+          <!-- <p id="i18n-about-desc">A simple tool to convert conversation history JSON files to Markdown.</p> -->
+          <p id="i18n-help-mode-desc">Open mode: drop a supported export file to convert it to Markdown.</p>
+          
+          <div class="feature-list">
+            <h3 id="i18n-supported-formats">Supported Formats:</h3>
+            <ul>
+              <li>Google AI Studio Exports</li>
+              <li>Cherry Studio Backups</li>
+              <li>Qwen Chat Exports</li>
+              <li>Claude Data Exports</li>
+              <li>ChatGPT Data Exports</li>
+              <li>RikkaHub Backups</li>
+            </ul>
+          </div>
+
+          <div class="version-info">
+            <span>Version <span id="app-version">0.4.0</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
