@@ -53,8 +53,12 @@ func main() {
 	}
 
 	start := time.Now()
+	args := []string{"build", "--bins"}
+	if !*debug {
+		args = append(args, "--release") // debug 是 cargo 默认 profile，无需传参
+	}
 	fmt.Printf("cargo build --%s （workspace 二进制）...\n", profile)
-	cargo := exec.Command("cargo", "build", "--"+profile, "--bins")
+	cargo := exec.Command("cargo", args...)
 	cargo.Dir = repoRoot
 	cargo.Stdout = os.Stdout
 	cargo.Stderr = os.Stderr
