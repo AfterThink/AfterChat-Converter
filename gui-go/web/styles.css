@@ -428,6 +428,11 @@ input:checked + .slider::after {
   margin-bottom: 4px;
 }
 
+/* hidden 属性会被上面的 display:flex 覆盖，必须显式补回 */
+.error-title-row[hidden] {
+  display: none;
+}
+
 .error-heading {
   color: var(--error-color);
   font-weight: 600;
@@ -484,6 +489,17 @@ input:checked + .slider::after {
     max-height var(--transition-fast),
     opacity var(--transition-fast),
     margin-top var(--transition-fast);
+}
+
+/* 处理中的流式日志面板：进度而非失败，用中性色 */
+.card[data-phase="processing"] .error-panel {
+  background: #f5f5f7;
+  border-color: rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
+.card[data-phase="processing"] .error-panel pre {
+  color: var(--text-secondary);
 }
 
 .error-panel.is-expanded pre,
@@ -705,6 +721,8 @@ input:checked + .slider::after {
   .error-panel { background: linear-gradient(180deg, #3c2222 0%, #341b1b 100%); border-color: #5a3232; }
   .error-panel .error-message { color: #ffd7d3; }
   .error-panel pre { color: rgba(255, 204, 204, 0.65); }
+  .card[data-phase="processing"] .error-panel { background: #2c2c2e; border-color: rgba(255, 255, 255, 0.08); }
+  .card[data-phase="processing"] .error-panel pre { color: rgba(235, 235, 245, 0.6); }
   
   .modal-overlay {
     background: rgba(0, 0, 0, 0.75);

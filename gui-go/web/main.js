@@ -505,7 +505,7 @@ function render() {
 updateI18nUI();
 
 // 供自动化测试（mygo-automation 的 eval）驱动转换流程
-window.__afterchat = { state, handleDrop, resetToReady };
+window.__afterchat = { state, handleDrop, resetToReady, render };
 
 // 获取启动配置，判断是否为导入模式
 mygo.call("App.LaunchConfig").then((launchConfig) => {
