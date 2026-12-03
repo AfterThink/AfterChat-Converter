@@ -40,6 +40,7 @@
             <!-- Icon injected by JS -->
           </div>
           <p class="status-text" id="i18n-hint">Drop files here</p>
+          <p class="status-sub" id="status-sub" hidden></p>
           <div class="content-options">
             <label class="toggle-switch content-toggle" id="output-preference" data-no-window-drag>
               <span class="toggle-label" id="i18n-inplace">In-place</span>
@@ -57,7 +58,18 @@
           </button>
           
           <div class="error-panel hidden" id="details-panel" role="alert">
-            <div class="error-heading" id="i18n-error-title">Why it failed</div>
+            <div class="error-title-row" id="error-title-row">
+              <span class="error-heading" id="i18n-error-title">Why it failed</span>
+              <span class="error-actions">
+                <button class="error-action-btn" id="btn-error-details" title="Raw log">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <button class="error-action-btn" id="btn-copy-error" title="Copy">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+              </span>
+            </div>
+            <p class="error-message" id="error-message"></p>
             <pre id="details-text"></pre>
           </div>
         </div>

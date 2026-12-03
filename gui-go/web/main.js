@@ -14,6 +14,8 @@ const i18n = {
     success: "Done",
     error: "Failed",
     errorTitle: "Why it failed",
+    copy: "Copy",
+    details: "Raw log",
     switchToZh: "Switch to Chinese",
     switchToEn: "Switch to English",
     aboutDesc: "",
@@ -35,6 +37,8 @@ const i18n = {
     success: "完成",
     error: "失败",
     errorTitle: "失败原因",
+    copy: "复制详情",
+    details: "原始日志",
     switchToZh: "切换到中文",
     switchToEn: "切换到英文",
     aboutDesc: "",
@@ -76,6 +80,7 @@ const state = {
   errorMessage: "",
   streamLines: [],
   resetTimer: null,
+  detailsOpen: false,
   outputBesideSource: loadOutputMode(),
   lang: loadLang(),
   importMode: false,
@@ -88,6 +93,11 @@ const elements = {
   detailsPanel: document.querySelector("#details-panel"),
   detailsText: document.querySelector("#details-text"),
   revealButton: document.querySelector("#reveal-button"),
+  statusSub: document.querySelector("#status-sub"),
+  errorMessage: document.querySelector("#error-message"),
+  errorTitleRow: document.querySelector("#error-title-row"),
+  btnErrorDetails: document.querySelector("#btn-error-details"),
+  btnCopyError: document.querySelector("#btn-copy-error"),
   outputToggle: document.querySelector("#output-toggle"),
   // i18n 元素
   inplaceLabel: document.querySelector("#i18n-inplace"),
@@ -125,6 +135,8 @@ function updateI18nUI() {
   elements.btnLang.setAttribute("aria-label", elements.btnLang.title);
   elements.icon.title = t.chooseInput;
   elements.icon.setAttribute("aria-label", t.chooseInput);
+  elements.btnCopyError.title = t.copy;
+  elements.btnErrorDetails.title = t.details;
   // Update modal texts
   // if (elements.aboutDesc) elements.aboutDesc.textContent = t.aboutDesc;
   if (elements.helpModeDesc) {
@@ -238,8 +250,54 @@ function showError(message) {
   state.phase = "error";
   state.revealPath = "";
   state.errorMessage = message;
+  state.detailsOpen = false;
   render();
 }
+
+// 从原始日志里提取人话那行：剥掉 "[2026-... ERROR chatgpt]" 之类的前缀
+function humanizeError(raw) {
+  const text = (raw || "").trim();
+  if (!text) return "";
+  // 取第一个非空行（stderr 常见前导空行）
+  const first = text.split("\n").find((l) => l.trim()) ?? text;
+  const cleaned = first
+    .replace(/^\[[\d:.TZ-]+\s+(?:ERROR|WARN|INFO|DEBUG)\s+[^\]]*\]\s*/i, "")
+    .trim();
+  return cleaned || text;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      return document.execCommand("copy");
+    } catch (_) {
+      return false;
+    } finally {
+      ta.remove();
+    }
+  }
+}
+
+elements.btnErrorDetails.addEventListener("click", () => {
+  state.detailsOpen = !state.detailsOpen;
+  render();
+});
+
+elements.btnCopyError.addEventListener("click", async () => {
+  const ok = await copyText(state.errorMessage);
+  if (!ok) return;
+  elements.btnCopyError.classList.add("is-copied");
+  setTimeout(() => elements.btnCopyError.classList.remove("is-copied"), 1200);
+});
 
 function loadLang() {
   const saved = localStorage.getItem("converters.lang");
@@ -298,6 +356,7 @@ async function handleDrop(paths) {
   state.isBusy = true;
   state.revealPath = "";
   state.errorMessage = "";
+  state.detailsOpen = false;
   state.phase = "processing";
   render();
 
@@ -416,8 +475,25 @@ function render() {
   else if (state.phase === "success") elements.hintLabel.textContent = im ? t.importSuccess : t.success;
   else if (state.phase === "error") elements.hintLabel.textContent = im ? t.importError : t.error;
 
-  elements.detailsText.textContent = state.errorMessage;
-  elements.detailsPanel.classList.toggle("hidden", state.phase !== "error" || !state.errorMessage);
+  // 成功副行：显示输出文件名
+  if (state.phase === "success" && state.revealPath) {
+    elements.statusSub.textContent = state.revealPath.split(/[\\/]/).pop();
+    elements.statusSub.hidden = false;
+  } else {
+    elements.statusSub.textContent = "";
+    elements.statusSub.hidden = true;
+  }
+
+  // 错误/进度面板：processing 实时回显流式日志，error 展示人话 + 可展开的原始日志
+  const isError = state.phase === "error";
+  const showPanel = isError ? !!state.errorMessage : state.phase === "processing";
+  elements.detailsPanel.classList.toggle("hidden", !showPanel);
+  elements.errorMessage.textContent = isError ? humanizeError(state.errorMessage) : "";
+  elements.detailsText.textContent = isError
+    ? state.errorMessage
+    : state.streamLines.slice(-6).join("\n");
+  elements.errorTitleRow.hidden = !isError;
+  elements.detailsPanel.classList.toggle("is-expanded", isError && state.detailsOpen);
   elements.revealButton.classList.toggle("hidden", state.phase !== "success" || !state.revealPath);
   elements.outputToggle.disabled = state.isBusy;
   elements.outputPreference.classList.toggle("is-disabled", state.isBusy);

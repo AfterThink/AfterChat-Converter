@@ -26,7 +26,12 @@
 
   /* Shadows */
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-card: 0 4px 24px rgba(0,0,0,0.06);
+  /* 多层阴影：贴地紧阴影 + 环境光大阴影，才压得住卡片 */
+  --shadow-card:
+    0 1px 1px rgba(0,0,0,0.04),
+    0 2px 6px rgba(0,0,0,0.04),
+    0 10px 24px rgba(0,0,0,0.08),
+    0 24px 64px rgba(0,0,0,0.12);
   --shadow-card-hover: 0 8px 32px rgba(0,0,0,0.12);
   --shadow-card-accent: 0 18px 40px rgba(0, 113, 227, 0.14);
   --shadow-card-success: 0 18px 42px rgba(40, 205, 65, 0.16);
@@ -46,7 +51,8 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Roboto,
+    "Microsoft YaHei UI", "PingFang SC", Helvetica, Arial, sans-serif;
   background-color: transparent;
   color: var(--text-primary);
   height: 100vh;
@@ -85,22 +91,17 @@ body {
   overflow: hidden;
 }
 
-.card::before {
+/* 顶边高光：macOS 式的 1px 渐变高光，肉眼几乎不可见但摸得到 */
+.card::after {
   content: '';
   position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at center, rgba(0, 113, 227, 0.03) 0%, transparent 70%);
-  z-index: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 4%, rgba(255,255,255,0.9) 50%, transparent 96%);
+  z-index: 20;
   pointer-events: none;
-  animation: bg-drift 10s ease-in-out infinite alternate;
-}
-
-@keyframes bg-drift {
-  0% { transform: translate(-5%, -5%); }
-  100% { transform: translate(5%, 5%); }
 }
 
 /* Drag & Drop States */
@@ -167,7 +168,6 @@ body {
 .icon-btn:hover {
   background-color: rgba(0,0,0,0.05);
   color: var(--text-primary);
-  transform: translateY(-1px);
 }
 
 .btn-close {
@@ -188,21 +188,18 @@ body {
 
 .lang-badge {
   min-width: 42px;
-  height: 30px;
+  height: 32px;
   justify-content: center;
   padding-inline: 10px;
-  border: 1px solid rgba(0,0,0,0.08);
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(245,245,247,0.96) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.75),
-    0 4px 12px rgba(0,0,0,0.05);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
 }
 
 .lang-badge:hover {
-  border-color: rgba(0, 113, 227, 0.2);
-  color: var(--accent-color);
-  background: linear-gradient(180deg, rgba(255,255,255,1) 0%, rgba(244,249,255,1) 100%);
+  background-color: rgba(0,0,0,0.05);
+  color: var(--text-primary);
 }
 
 .lang-badge-text {
@@ -210,8 +207,8 @@ body {
   min-width: 2ch;
   text-align: center;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   user-select: none;
 }
 
@@ -224,29 +221,21 @@ body {
 }
 
 .content-toggle {
-  gap: 6px;
+  gap: 8px;
   padding: 0;
   background: transparent;
   border: none;
   box-shadow: none;
-  opacity: 0.74;
-  transition:
-    opacity var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.content-toggle:hover {
-  opacity: 0.94;
 }
 
 .content-toggle.is-disabled {
-  opacity: 0.42;
+  opacity: 0.4;
   pointer-events: none;
 }
 
 .toggle-label {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--text-secondary);
   user-select: none;
 }
@@ -256,8 +245,8 @@ body {
 }
 
 .slider {
-  width: 30px;
-  height: 18px;
+  width: 40px;
+  height: 24px;
   background-color: rgba(60, 60, 67, 0.18);
   border-radius: 999px;
   position: relative;
@@ -269,8 +258,8 @@ body {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
   background-color: white;
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0,0,0,0.14);
@@ -282,7 +271,7 @@ input:checked + .slider {
 }
 
 input:checked + .slider::after {
-  transform: translateX(12px);
+  transform: translateX(16px);
 }
 
 /* Main Content */
@@ -297,15 +286,21 @@ input:checked + .slider::after {
   transition: opacity var(--transition-smooth);
 }
 
+/* 状态图标底座：语义色 8% 圆形容器，让图标有「落点」 */
 .state-icon-wrapper {
-  width: 64px;
-  height: 64px;
-  margin-bottom: var(--spacing-lg);
+  width: 88px;
+  height: 88px;
+  margin-bottom: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
   color: var(--text-primary);
+  background: color-mix(in srgb, currentColor 8%, transparent);
   transition:
     transform var(--transition-spring),
     color var(--transition-fast),
-    filter var(--transition-smooth);
+    filter var(--transition-smooth),
+    background-color var(--transition-smooth);
 }
 
 .state-icon-wrapper.is-clickable {
@@ -319,7 +314,6 @@ input:checked + .slider::after {
 .state-icon-wrapper.is-clickable:focus-visible {
   outline: none;
   box-shadow: 0 0 0 6px rgba(0, 113, 227, 0.12);
-  border-radius: 18px;
 }
 
 [data-phase="ready"] .state-icon-wrapper {
@@ -333,9 +327,9 @@ input:checked + .slider::after {
 [data-phase="error"] .state-icon-wrapper { color: var(--error-color); }
 
 .state-icon-wrapper svg {
-  width: 100%;
-  height: 100%;
-  stroke-width: 1.5;
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.75;
   transform-origin: center;
 }
 
@@ -343,10 +337,11 @@ input:checked + .slider::after {
   animation: processing-spin 1.1s linear infinite;
 }
 
+/* 文字保持中性色，语义色只留给图标与底座 */
 .status-text {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--text-secondary);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
   transition:
     color var(--transition-fast),
     transform var(--transition-spring),
@@ -354,14 +349,22 @@ input:checked + .slider::after {
 }
 
 [data-phase="hovering"] .status-text { color: var(--accent-color); }
-[data-phase="success"] .status-text { color: var(--success-color); }
-[data-phase="error"] .status-text { color: var(--error-color); }
+
+/* 成功/失败的副行：显示输出文件名等具体信息 */
+.status-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .content-options {
-  margin-top: 24px;
+  margin-top: 20px;
   display: flex;
   justify-content: center;
-  transform: translateY(6px);
 }
 
 /* Footer */
@@ -412,29 +415,82 @@ input:checked + .slider::after {
   background: linear-gradient(180deg, #fff7f7 0%, #fff3f2 100%);
   border: 1px solid rgba(255, 59, 48, 0.14);
   border-radius: var(--radius-md);
-  padding: 8px 10px;
+  padding: 10px 12px;
   margin-top: 10px;
-  font-size: 10px;
   box-shadow: 0 8px 14px rgba(255, 59, 48, 0.07);
   animation: fade-up-in 0.28s ease-out;
+}
+
+.error-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
 }
 
 .error-heading {
   color: var(--error-color);
   font-weight: 600;
-  margin-bottom: 4px;
+  font-size: 13px;
   line-height: 1.2;
 }
 
+.error-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.error-action-btn {
+  background: transparent;
+  border: none;
+  padding: 3px;
+  border-radius: 6px;
+  color: rgba(255, 59, 48, 0.5);
+  cursor: pointer;
+  display: flex;
+  transition: all var(--transition-fast);
+}
+
+.error-action-btn:hover {
+  background: rgba(255, 59, 48, 0.08);
+  color: var(--error-color);
+}
+
+.error-action-btn.is-copied {
+  color: var(--success-color);
+}
+
+/* 人话那行：常规字体、可读字号 */
+.error-message {
+  font-size: 13px;
+  color: #5c2b26;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+/* 原始日志：默认收起，点「详情」展开 */
 .error-panel pre {
+  margin-top: 0;
   white-space: pre-wrap;
   word-break: break-all;
-  color: #5c2b26;
+  color: #a16661;
   font-family: monospace;
   font-size: 10px;
-  max-height: 44px;
+  line-height: 1.3;
   overflow-y: auto;
-  line-height: 1.25;
+  max-height: 0;
+  opacity: 0;
+  transition:
+    max-height var(--transition-fast),
+    opacity var(--transition-fast),
+    margin-top var(--transition-fast);
+}
+
+.error-panel.is-expanded pre,
+.card[data-phase="processing"] .error-panel pre {
+  max-height: 56px;
+  opacity: 1;
+  margin-top: 8px;
 }
 
 .card[data-phase="error"] .card-content {
@@ -443,9 +499,9 @@ input:checked + .slider::after {
   padding-bottom: 8px;
 }
 
+/* 失败态：开关无意义，隐藏避免与错误面板重叠 */
 .card[data-phase="error"] .content-options {
-  margin-top: 14px;
-  transform: none;
+  display: none;
 }
 
 .card[data-phase="error"] .card-footer {
@@ -642,26 +698,13 @@ input:checked + .slider::after {
   
   .slider { background-color: #3a3a3c; }
   .icon-btn:hover { background-color: rgba(255,255,255,0.1); }
-  .lang-badge {
-    background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.06) 100%);
-    border-color: rgba(255,255,255,0.1);
-    box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.08),
-      0 6px 12px rgba(0,0,0,0.16);
-  }
-  .lang-badge:hover {
-    background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(18,111,216,0.18) 100%);
-    border-color: rgba(85, 170, 255, 0.28);
-  }
-  .content-toggle {
-    opacity: 0.72;
-  }
-  .content-toggle:hover { opacity: 0.92; }
+  .lang-badge:hover { background-color: rgba(255,255,255,0.1); }
   .slider { background-color: rgba(255,255,255,0.18); }
   .action-btn { background-color: #fff; color: #000; }
   .action-btn:hover { background-color: #f2f2f7; }
   .error-panel { background: linear-gradient(180deg, #3c2222 0%, #341b1b 100%); border-color: #5a3232; }
-  .error-panel pre { color: #ffcccc; }
+  .error-panel .error-message { color: #ffd7d3; }
+  .error-panel pre { color: rgba(255, 204, 204, 0.65); }
   
   .modal-overlay {
     background: rgba(0, 0, 0, 0.75);
