@@ -24,19 +24,6 @@
   --radius-lg: 20px;
   --radius-card: 24px;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
-  /* 多层阴影：贴地紧阴影 + 环境光大阴影，才压得住卡片 */
-  --shadow-card:
-    0 1px 1px rgba(0,0,0,0.04),
-    0 2px 6px rgba(0,0,0,0.04),
-    0 10px 24px rgba(0,0,0,0.08),
-    0 24px 64px rgba(0,0,0,0.12);
-  --shadow-card-hover: 0 8px 32px rgba(0,0,0,0.12);
-  --shadow-card-accent: 0 18px 40px rgba(0, 113, 227, 0.14);
-  --shadow-card-success: 0 18px 42px rgba(40, 205, 65, 0.16);
-  --shadow-card-error: 0 16px 32px rgba(255, 59, 48, 0.12);
-
   /* Transitions */
   --transition-fast: 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
   --transition-smooth: 0.4s cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -81,12 +68,11 @@ body {
   border: 1px solid rgba(0,0,0,0.1);
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-card);
+  /* 不用 box-shadow：卡片填满窗口，阴影沿直边被裁掉，只在圆角透明区
+     漏出一圈灰晕（白背景下尤其明显） */
   transition:
-    background-color var(--transition-smooth),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-spring),
-    transform var(--transition-spring);
+    background-color 0.3s ease,
+    border-color 0.3s ease;
   position: relative;
   overflow: hidden;
 }
@@ -107,32 +93,26 @@ body {
 /* Drag & Drop States */
 .card[data-phase="ready"]:hover {
   background-color: #fafaff;
-  box-shadow: var(--shadow-card-hover);
 }
 
 .card[data-phase="hovering"] {
   border-color: var(--accent-color);
   background-color: #f7fbff;
-  box-shadow: var(--shadow-card-accent);
-  transform: translateY(-1px);
 }
 
 .card[data-phase="processing"] {
   cursor: wait;
   border-color: rgba(0, 113, 227, 0.28);
-  box-shadow: 0 12px 34px rgba(0, 113, 227, 0.1);
 }
 
 .card[data-phase="success"] {
   border-color: rgba(40, 205, 65, 0.45);
   background-color: #fbfffc;
-  box-shadow: var(--shadow-card-success);
 }
 
 .card[data-phase="error"] {
   border-color: rgba(255, 59, 48, 0.35);
   background-color: #fffaf9;
-  box-shadow: var(--shadow-card-error);
 }
 
 .header-group {
@@ -286,7 +266,8 @@ input:checked + .slider::after {
   transition: opacity var(--transition-smooth);
 }
 
-/* 状态图标底座：语义色 8% 圆形容器，让图标有「落点」 */
+/* 状态图标底座：语义色 8% 圆形容器，让图标有「落点」。
+   不加呼吸动画：相位切换时移除动画会让图标先跳一下再过渡 */
 .state-icon-wrapper {
   width: 88px;
   height: 88px;
@@ -297,10 +278,9 @@ input:checked + .slider::after {
   color: var(--text-primary);
   background: color-mix(in srgb, currentColor 8%, transparent);
   transition:
-    transform var(--transition-spring),
-    color var(--transition-fast),
-    filter var(--transition-smooth),
-    background-color var(--transition-smooth);
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.3s ease,
+    background-color 0.3s ease;
 }
 
 .state-icon-wrapper.is-clickable {
@@ -316,14 +296,10 @@ input:checked + .slider::after {
   box-shadow: 0 0 0 6px rgba(0, 113, 227, 0.12);
 }
 
-[data-phase="ready"] .state-icon-wrapper {
-  animation: idle-breathe 3.6s ease-in-out infinite;
-}
-
 /* State Icon Colors */
 [data-phase="hovering"] .state-icon-wrapper { color: var(--accent-color); transform: translateY(-4px) scale(1.04); }
-[data-phase="processing"] .state-icon-wrapper { color: var(--accent-color); filter: drop-shadow(0 8px 18px rgba(0, 113, 227, 0.18)); }
-[data-phase="success"] .state-icon-wrapper { color: var(--success-color); animation: success-pop 0.62s cubic-bezier(0.22, 1, 0.36, 1); filter: drop-shadow(0 10px 24px rgba(40, 205, 65, 0.22)); }
+[data-phase="processing"] .state-icon-wrapper { color: var(--accent-color); }
+[data-phase="success"] .state-icon-wrapper { color: var(--success-color); animation: success-pop 0.62s cubic-bezier(0.22, 1, 0.36, 1); }
 [data-phase="error"] .state-icon-wrapper { color: var(--error-color); }
 
 .state-icon-wrapper svg {
@@ -342,15 +318,13 @@ input:checked + .slider::after {
   font-size: 17px;
   font-weight: 600;
   color: var(--text-primary);
-  transition:
-    color var(--transition-fast),
-    transform var(--transition-spring),
-    opacity var(--transition-fast);
+  transition: color 0.3s ease;
 }
 
 [data-phase="hovering"] .status-text { color: var(--accent-color); }
 
-/* 成功/失败的副行：显示输出文件名等具体信息 */
+/* 成功/失败的副行：显示输出文件名等具体信息。
+   用 max-height 收展而非 display，避免出现/消失时布局跳变 */
 .status-sub {
   margin-top: 6px;
   font-size: 13px;
@@ -359,16 +333,35 @@ input:checked + .slider::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-height: 20px;
+  opacity: 1;
+  transition:
+    opacity 0.3s ease,
+    max-height 0.3s ease,
+    margin-top 0.3s ease;
+}
+
+.status-sub.is-hidden {
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
 }
 
 .content-options {
   margin-top: 20px;
   display: flex;
   justify-content: center;
+  max-height: 40px;
+  overflow: hidden;
+  transition:
+    opacity 0.25s ease,
+    max-height 0.25s ease,
+    margin-top 0.25s ease;
 }
 
-/* Footer */
+/* Footer：固定高度，面板绝对定位，任何相位切换都不产生布局回跳 */
 .card-footer {
+  position: relative;
   padding: var(--spacing-lg);
   min-height: 88px;
   width: 100%;
@@ -390,33 +383,34 @@ input:checked + .slider::after {
   display: flex;
   align-items: center;
   gap: 8px;
-  transition: transform var(--transition-fast), background-color var(--transition-fast);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease,
+    background-color 0.2s ease;
 }
 
 .action-btn:hover {
   background-color: #000;
-  transform: translateY(-2px);
 }
 
-.action-btn:active {
-  transform: translateY(0);
+.action-btn.is-gone {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
 }
 
-.action-btn:not(.hidden) {
-  animation: fade-up-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Error Panel */
+/* Error Panel：绝对定位铺在 footer 里，出现/消失不挤压内容 */
 .error-panel {
-  width: 100%;
+  position: absolute;
+  left: var(--spacing-lg);
+  right: var(--spacing-lg);
+  bottom: var(--spacing-lg);
   max-width: 100%;
   text-align: left;
   background: linear-gradient(180deg, #fff7f7 0%, #fff3f2 100%);
   border: 1px solid rgba(255, 59, 48, 0.14);
   border-radius: var(--radius-md);
   padding: 10px 12px;
-  margin-top: 10px;
   box-shadow: 0 8px 14px rgba(255, 59, 48, 0.07);
   animation: fade-up-in 0.28s ease-out;
 }
@@ -465,12 +459,16 @@ input:checked + .slider::after {
   color: var(--success-color);
 }
 
-/* 人话那行：常规字体、可读字号 */
+/* 人话那行：常规字体、可读字号，限 2 行防止面板长高盖住内容 */
 .error-message {
   font-size: 13px;
   color: #5c2b26;
   line-height: 1.45;
   word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* 原始日志：默认收起，点「详情」展开 */
@@ -510,18 +508,15 @@ input:checked + .slider::after {
 }
 
 .card[data-phase="error"] .card-content {
-  justify-content: flex-start;
-  padding-top: 24px;
   padding-bottom: 8px;
 }
 
-/* 失败态：开关无意义，隐藏避免与错误面板重叠 */
+/* 失败态：开关无意义，平滑收起避免布局跳变 */
 .card[data-phase="error"] .content-options {
-  display: none;
-}
-
-.card[data-phase="error"] .card-footer {
-  min-height: 92px;
+  opacity: 0;
+  max-height: 0;
+  margin-top: 0;
+  pointer-events: none;
 }
 
 .hidden {
@@ -679,15 +674,6 @@ input:checked + .slider::after {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes idle-breathe {
-  0%, 100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-4px) scale(1.02);
   }
 }
 

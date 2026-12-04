@@ -475,14 +475,10 @@ function render() {
   else if (state.phase === "success") elements.hintLabel.textContent = im ? t.importSuccess : t.success;
   else if (state.phase === "error") elements.hintLabel.textContent = im ? t.importError : t.error;
 
-  // 成功副行：显示输出文件名
-  if (state.phase === "success" && state.revealPath) {
-    elements.statusSub.textContent = state.revealPath.split(/[\\/]/).pop();
-    elements.statusSub.hidden = false;
-  } else {
-    elements.statusSub.textContent = "";
-    elements.statusSub.hidden = true;
-  }
+  // 成功副行：显示输出文件名（class 收展，避免布局跳变）
+  const showSub = state.phase === "success" && !!state.revealPath;
+  elements.statusSub.textContent = showSub ? state.revealPath.split(/[\\/]/).pop() : "";
+  elements.statusSub.classList.toggle("is-hidden", !showSub);
 
   // 错误/进度面板：processing 实时回显流式日志，error 展示人话 + 可展开的原始日志
   const isError = state.phase === "error";
@@ -494,7 +490,7 @@ function render() {
     : state.streamLines.slice(-6).join("\n");
   elements.errorTitleRow.hidden = !isError;
   elements.detailsPanel.classList.toggle("is-expanded", isError && state.detailsOpen);
-  elements.revealButton.classList.toggle("hidden", state.phase !== "success" || !state.revealPath);
+  elements.revealButton.classList.toggle("is-gone", state.phase !== "success" || !state.revealPath);
   elements.outputToggle.disabled = state.isBusy;
   elements.outputPreference.classList.toggle("is-disabled", state.isBusy);
   elements.icon.classList.toggle("is-clickable", !state.isBusy);
