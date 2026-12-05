@@ -24,8 +24,7 @@ crates/afterchat-chatformat   纯 lib，无文件 I/O（ZIP 写入除外，见 �
 crates/afterchat-source        输入契约：Source trait + 廉价探测工具
 crates/afterchat-<platform>    lib，输入解析与字段提取 → Conversation，实现 Source
 crates/afterchat-cli           bin `afterchat`，inspect / auto / JSON / 解包
-gui-go/                        现行桌面端（mygo + Go），只调用 afterchat inspect/auto --json
-gui/                           遗留 Tauri 桌面端，功能已由 gui-go 覆盖，计划移除
+gui-go/                        桌面端（mygo + Go），只调用 afterchat inspect/auto --json
 ```
 
 ### chatformat 数据模型
@@ -84,7 +83,7 @@ Role::{System, User, Assistant}
 - `crates/afterchat-chatformat`：单元测试覆盖字符转义、命名截断、时间解析、排序逻辑、重名处理与失败报告生成。
 - 端到端测试：`crates/afterchat-cli/tests/e2e_*.rs` 使用**合成测试数据（Fixture）**跑真实 `afterchat` 进程，断言命令面、stdout JSON、退出码与文件树；这些测试是冻结契约，重构时不得修改断言。
 - 平台 crate 的单元测试覆盖字段映射与边界情况；不再各自维护 CLI 集成测试。
-- GUI：现行 `gui-go/` 的状态机通过 e2e 自动化（`__afterchat` 钩子 + `mygo-automation`）验证；遗留 `gui/` 以手动交互为主。
+- GUI：`gui-go/` 的状态机通过 e2e 自动化（`__afterchat` 钩子 + `mygo-automation`）验证。
 
 ---
 

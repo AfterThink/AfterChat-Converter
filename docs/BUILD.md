@@ -1,6 +1,6 @@
 # 构建与开发指南
 
-本仓库是 **Cargo Workspace Monorepo**：`crates/*` 是各平台转换器与公共库，`gui-go/` 是现行桌面端（mygo + Go），`gui/` 是遗留 Tauri 桌面端（待移除）。
+本仓库是 **Cargo Workspace Monorepo**：`crates/*` 是各平台转换器与公共库，`gui-go/` 是桌面端（mygo + Go）。
 
 ---
 
@@ -34,11 +34,9 @@ go build -tags e2e -o build/app-e2e.exe .
 | `crates/afterchat-source` | 输入源契约：`Source` trait、探测与转换请求/结果 |
 | `crates/afterchat-<platform>` | 7 个平台解析器（纯 lib）：`ai-studio` / `cherry` / `qwen` / `claude` / `rikka` / `chatgpt` / `deepseek` |
 | `crates/afterchat-cli` | 唯一 CLI 二进制 `afterchat` |
-| `gui-go` | 现行桌面端：mygo + Go + 内嵌 Web 前端 + sidecar |
-| `gui` | 遗留 Tauri 1.6 桌面端，功能已由 `gui-go` 覆盖，计划移除 |
+| `gui-go` | 桌面端：mygo + Go + 内嵌 Web 前端 + sidecar |
 | `docs` | 契约、架构、GUI 规范、转换器文档与交接 TODO |
 
-- 根 `Cargo.toml` 的 workspace members 仍包含 `gui/src-tauri`；移除 Tauri 时一并删除。
 - 平台 crate 不再各自产出二进制；统一入口是 `afterchat`。
 - 本地运行：`cargo run -p afterchat-cli --bin afterchat -- auto <input> --json`。
 
@@ -65,23 +63,11 @@ go tool mygo build
 - `build/windows-amd64/AfterChat Converter.exe`
 - `build/windows-amd64/afterchat-converter-setup-<version>-amd64.exe`
 
-### 遗留桌面端（Tauri）
-
-仅在迁移完成前参考：
-
-```powershell
-cd gui
-bun install
-bun run build                  # tauri build
-```
-
----
-
 ## 测试
 
 ```powershell
 # Rust：单 bin、平台库与冻结 e2e
-cargo test --workspace --exclude afterchat-converter
+cargo test --workspace
 cargo fmt --all -- --check
 
 # Go：GUI 后端
@@ -91,7 +77,7 @@ go vet ./...
 go test ./...
 ```
 
-`afterchat-converter`（Tauri 壳）依赖预生成的 sidecar，因此从 workspace 测试中排除；`gui-go` 的交互路径主要靠 e2e 自动化验证。端到端契约测试位于 `crates/afterchat-cli/tests/`。
+`gui-go` 的交互路径主要靠 e2e 自动化验证；端到端契约测试位于 `crates/afterchat-cli/tests/`。
 
 ---
 
@@ -100,12 +86,10 @@ go test ./...
 ### CI（`.github/workflows/ci.yml`）
 
 1. `cargo fmt --all -- --check`
-2. 版本号一致性检查：`gui/package.json`、`gui/src-tauri/tauri.conf.json`、`gui/src-tauri/Cargo.toml`、`gui-go/mygo.json`
-3. Go：`gofmt -l`、`go vet`、`go test`
-4. Bun：`bun install --frozen-lockfile`（仅遗留 Tauri 前端）
-5. `cargo test --workspace --exclude afterchat-converter`
+2. Go：`gofmt -l`、`go vet`、`go test`
+3. `cargo test --workspace`
 
-> 版本检查只覆盖 4 处；页面显示的版本号（`gui-go/web/index.html`、`gui/src/index.html`）与 `Cargo.lock` 仍是手工同步。统一版本来源见 [HANDOFF.md](./HANDOFF.md) TODO。
+> 页面显示的版本号（`gui-go/web/index.html`）仍是手工同步；统一版本来源见 [HANDOFF.md](./HANDOFF.md) TODO。
 
 ### Release（`.github/workflows/release.yml`）
 
@@ -131,5 +115,3 @@ go test ./...
 7. 在 `docs/converters/` 补转换器规格。
 
 > `gui-go` 不再需要登记二进制、转换器常量或文件名预判；它只调用 `afterchat inspect/auto --json`。
-
-> 若 Tauri 版尚未移除，还需同步 `gui/scripts/prepare-sidecars.mjs`、`gui/src-tauri` 与 `gui/src/`；该路径随 Tauri 一起废弃。

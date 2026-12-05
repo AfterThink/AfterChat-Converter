@@ -2,9 +2,7 @@
 
 ## 1. 概述
 
-现行桌面端是 **`gui-go/`**：基于 [mygo](https://github.com/egoist/mygo) 的 Go 应用。窗口与原生能力由 mygo 提供，界面是内嵌的原生 HTML / JS / CSS，实际数据解析由单个 Rust CLI `afterchat` 以 sidecar 子进程完成。
-
-> `gui/`（Tauri 1.6）是遗留实现，功能已由本版覆盖，计划移除；构建方式的差异见 [BUILD.md](./BUILD.md)，移除进度见 [HANDOFF.md](./HANDOFF.md)。
+桌面端是 **`gui-go/`**：基于 [mygo](https://github.com/egoist/mygo) 的 Go 应用。窗口与原生能力由 mygo 提供，界面是内嵌的原生 HTML / JS / CSS，实际数据解析由单个 Rust CLI `afterchat` 以 sidecar 子进程完成。
 
 ## 2. 架构
 

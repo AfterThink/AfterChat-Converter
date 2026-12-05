@@ -1,12 +1,12 @@
 # gui-go：mygo 版 GUI
 
-Tauri 壳的替代实现：[mygo](https://github.com/egoist/mygo) web 模式 + Go 后端，
+原 Tauri 壳的替代实现（Tauri 版已移除）：[mygo](https://github.com/egoist/mygo) web 模式 + Go 后端，
 前端 HTML/JS/CSS 原样复用（`web/`），Rust 转换器 crate 全部保留，统一编译成
 单 bin `afterchat`，以 sidecar 方式调用。
 
 ## 构建统计（同机、同一份 sidecar 产物）
 
-| 指标 | Tauri 1.6（gui/） | mygo v0.10.0（gui-go/） |
+| 指标 | Tauri 1.6（历史数据） | mygo v0.10.0（gui-go/） |
 |---|---|---|
 | 干净构建（编译全部依赖 + 打包） | 依赖编译 2m33s + prepare 33s + 出包 57s ≈ **4 分钟** | 全新首次构建 **43.3s**（其中 Go 编译 16.5s，含 NSIS 下载） |
 | GUI 代码变更后重构建 | 重编 tauri 栈后链接，数十秒起 | **< 20s**（纯 Go 增量） |
@@ -34,7 +34,7 @@ gui-go/
 ├── app_test.go           # 纯逻辑单元测试（CI 可跑）
 ├── cmd/prepare-sidecars  # 编译单 bin afterchat 并复制到 sidecars/
 ├── mygo.json             # 应用配置（名称/标识/版本/前端目录）
-├── web/                  # 前端（自 gui/src 复用，仅换 API 层）
+├── web/                  # 前端（自旧 Tauri 版复用，仅换 API 层）
 ├── sidecars/             # afterchat 二进制（gitignore，构建时 go:embed）
 └── testdata/             # e2e 演示用的样本与截图
 ```
@@ -45,7 +45,7 @@ gui-go/
 `%LOCALAPPDATA%` 缓存目录（按版本分目录、大小一致即跳过）后 spawn。
 选择嵌入而非随包分发独立文件的理由：
 
-1. **单文件分发**：无 Tauri `-triple` 后缀命名、无平台目录结构问题，安装器
+1. **单文件分发**：无旧 Tauri 版 `-triple` 后缀命名、无平台目录结构问题，安装器
    只需打包一个 exe；
 2. **版本一致性由构建期保证**：embed 的就是 `cargo build --release` 的产物，
    不存在"包里带的 CLI 和应用版本不匹配"的可能；

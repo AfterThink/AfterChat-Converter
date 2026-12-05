@@ -11,5 +11,4 @@ members = [
     "crates/afterchat-chatgpt",
     "crates/afterchat-deepseek",
     "crates/afterchat-cli",
-    "gui/src-tauri",
 ]

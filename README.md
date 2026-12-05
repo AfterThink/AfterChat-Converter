@@ -44,7 +44,7 @@ Get pre-built binaries directly from the [Releases page](https://github.com/Afte
 
 ### 1. Desktop Application (Recommended)
 
-1. **Launch**: Open `afterchat-converter`;
+1. **Launch**: Open **AfterChat Converter**;
 2. **Drag & Drop**: Drag any supported backup file (ZIP / JSON) into the application window;
 3. **Auto-Detect**: The application automatically identifies the platform based on file characteristics and converts it instantly;
 4. **Get Markdown**: Converted Markdown archives are saved next to the original file by default. Check "Output to custom directory" at the bottom to choose an alternative folder.
