@@ -3,7 +3,9 @@
 本仓库采用分层设计，将「**解析源数据 → 导出规范 ChatFormat**」划分为两个主要层级：
 
 1. **`crates/afterchat-chatformat`**：平台无关的公共核心库。各转换器仅需负责将特定平台的 JSON/SQLite 数据结构映射为标准的 `Conversation` 模型；后续的 Markdown 渲染、文件命名、时间解析与 ZIP 打包归档全部由该库统一处理。
-2. **`crates/afterchat-<platform>`**：各平台的专用解析器与 CLI 二进制。职责仅限于读取输入文件并提取有效会话数据。
+2. **`crates/afterchat-source`**：输入源契约。定义 `Source` trait、`Probe` / `Confidence` / `OutputKind`、`ConvertRequest` / `ConvertReport`，并提供文件名、ZIP 条目、JSON 顶层键、SQLite 头的廉价探测工具。
+3. **`crates/afterchat-<platform>`**：各平台的专用解析器（纯 lib）。实现 `Source`，负责 `probe` 与把输入映射为 `Conversation`。
+4. **`crates/afterchat-cli`**：唯一二进制 `afterchat`。负责参数解析、`inspect` / `auto` 编排、JSON 协议、退出码、AfterChat ZIP 解包。
 
 该架构确保各转换器产出的 Markdown 与 ZIP 归档结构保持严格一致，且在格式规范升级时仅需维护公共库。
 
@@ -19,9 +21,11 @@ crates/afterchat-chatformat   纯 lib，无文件 I/O（ZIP 写入除外，见 �
   ├── time.rs                 本地时间格式化、RFC3339 / epoch 解析、ZIP DOS 时间
   └── zip.rs                  契约 §6：排序、条目命名、重名 -2/-3、失败报告、mtime
 
-crates/afterchat-<platform>   bin，输入解析与字段提取 → Conversation
-gui-go/                       现行桌面端（mygo + Go），通过 Sidecar 调用上述 bin
-gui/                          遗留 Tauri 桌面端，功能已由 gui-go 覆盖，计划移除
+crates/afterchat-source        输入契约：Source trait + 廉价探测工具
+crates/afterchat-<platform>    lib，输入解析与字段提取 → Conversation，实现 Source
+crates/afterchat-cli           bin `afterchat`，inspect / auto / JSON / 解包
+gui-go/                        现行桌面端（mygo + Go），只调用 afterchat inspect/auto --json
+gui/                           遗留 Tauri 桌面端，功能已由 gui-go 覆盖，计划移除
 ```
 
 ### chatformat 数据模型
@@ -78,7 +82,8 @@ Role::{System, User, Assistant}
 ## 测试策略
 
 - `crates/afterchat-chatformat`：单元测试覆盖字符转义、命名截断、时间解析、排序逻辑、重名处理与失败报告生成。
-- 转换器集成测试：每个转换器在 `tests/integration_cli.rs` 中使用**合成测试数据（Fixture）**验证完整 CLI 执行流程，断言 ZIP 条目名、排序、Metadata 与消息体结构。
+- 端到端测试：`crates/afterchat-cli/tests/e2e_*.rs` 使用**合成测试数据（Fixture）**跑真实 `afterchat` 进程，断言命令面、stdout JSON、退出码与文件树；这些测试是冻结契约，重构时不得修改断言。
+- 平台 crate 的单元测试覆盖字段映射与边界情况；不再各自维护 CLI 集成测试。
 - GUI：现行 `gui-go/` 的状态机通过 e2e 自动化（`__afterchat` 钩子 + `mygo-automation`）验证；遗留 `gui/` 以手动交互为主。
 
 ---

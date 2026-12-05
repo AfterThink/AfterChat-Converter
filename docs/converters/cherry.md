@@ -26,10 +26,10 @@
 ### 1. 编译构建
 
 ```powershell
-cargo build --release -p afterchat-cherry
+cargo build --release --bin afterchat
 ```
 
-编译产物位于 `target/release/cherry.exe`。
+编译产物位于 `target/release/afterchat.exe`。
 
 ### 2. 命令行调用
 

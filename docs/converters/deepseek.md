@@ -81,7 +81,7 @@ DeepSeek 导出会话 JSON (`chat_sessions/<id>.json`) 核心字段定义：
 
 ```powershell
 # 编译二进制
-cargo build --release -p afterchat-deepseek
+cargo build --release --bin afterchat
 
 # 转换官方数据导出压缩包
 deepseek deepseek_data-2026-11-20.zip
