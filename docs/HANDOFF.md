@@ -2,7 +2,7 @@
 
 > 这份文档是当前开发上下文与待办的入口，随工作推进直接改写；历史版本通过 `git log -- docs/HANDOFF.md` 追溯。
 >
-> 最后更新：2026-12-05 · 版本 0.4.1 · 分支 `feat/single-bin-cli` · 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成（待合并回 master）
+> 最后更新：2026-12-05 · 版本 0.4.1 · 分支 `master`（本地）· 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成并合并
 
 ## 当前状态
 
@@ -13,7 +13,7 @@
 - `gui-go` 只调用 `afterchat inspect/auto --json`，Go 侧的后缀白名单、文件名预判、AfterChat 解包、输出路径猜测全部删除。
 - Rust 全 workspace 108 passed；`gui-go` 的 `go test ./...` 与 e2e 拖放脚本均通过。
 - 单 bin release：GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB。
-- 契约见 `docs/CLI.md`；分支 `feat/single-bin-cli` 已提交单 bin、发布流水线与移除 Tauri，版本统一待提交，最后合并回 `master`。
+- 契约见 `docs/CLI.md`；`feat/single-bin-cli` 已合并回本地 `master`（未 push）。
 
 ## 单 bin 迁移（已完成）
 
@@ -25,7 +25,7 @@
 - [x] `gui-go`：只调用 `afterchat inspect/auto --json`；删除 Go 侧白名单 / 预判 / 解包 / 输出路径预测。
 - [x] `prepare-sidecars` 只编译并复制 `afterchat`；GUI e2e 成功 / 失败路径均通过。
 - [x] review 后提交到 `feat/single-bin-cli`（`96d7b5e` / `19c18cd`）。
-- [ ] 合并回 `master`（大合并）。
+- [x] 合并回 `master`（`d53ac86`，本地未 push）。
 
 ## 最近完成（单 bin / 发布流水线 / 移除 Tauri / 统一版本）
 
@@ -109,10 +109,10 @@ go build -tags e2e -o build/app-e2e.exe .
 
 ```powershell
 cd D:\Projects\Mutsumi\AfterThink\Converts\AfterChat-Converter\gui-go
-git status --short          # 统一版本的改动待提交
-git log --oneline -4        # 单 bin / 发布流水线 / 移除 Tauri 已提交；当前在 feat/single-bin-cli
+git status --short          # 应为干净
+git log --oneline -4        # master 已包含单 bin / 发布流水线 / 移除 Tauri / 统一版本
 Get-Process | ? { $_.Name -like "*AfterChat*" } | Stop-Process -Force
 go build -tags e2e -o build/app-e2e.exe .
 ```
 
-分支已清空 TODO，下一步是与 `master` 做大合并。
+分支已清空 TODO，且已合并回本地 `master`；下一步是按实际使用反馈开新 TODO。
