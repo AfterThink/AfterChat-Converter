@@ -107,11 +107,16 @@ go test ./...
 
 > 版本检查只覆盖 4 处；页面显示的版本号（`gui-go/web/index.html`、`gui/src/index.html`）与 `Cargo.lock` 仍是手工同步。统一版本来源见 [HANDOFF.md](./HANDOFF.md) TODO。
 
-### Release（`.github/workflows/release.yml`，现状）
+### Release（`.github/workflows/release.yml`）
 
-当前仍以 `gui/package.json` 的版本为准，构建 **遗留 Tauri 版**、生成 NSIS 安装包与绿色包，并创建 `v<version>` tag / GitHub Release。
+以 `gui-go/mygo.json` 的版本为准：
 
-切换到 `gui-go` / 单 bin 的发布流水线是 TODO（见 [HANDOFF.md](./HANDOFF.md)）。
+1. `go run ./cmd/prepare-sidecars` 编译 release 版 `afterchat`；
+2. `go tool mygo build` 产出 `gui-go/build/windows-amd64/`（GUI exe + NSIS 安装器）；
+3. 打包便携包（GUI exe + 独立 `afterchat.exe`）与独立 CLI；
+4. 创建 `v<version>` tag / GitHub Release。
+
+当前实测：GUI exe 16.0 MB，NSIS 安装器 5.3 MB，独立 `afterchat.exe` 6.1 MB。
 
 ---
 

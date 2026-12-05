@@ -11,7 +11,7 @@ Tauri 壳的替代实现：[mygo](https://github.com/egoist/mygo) web 模式 + G
 | 干净构建（编译全部依赖 + 打包） | 依赖编译 2m33s + prepare 33s + 出包 57s ≈ **4 分钟** | 全新首次构建 **43.3s**（其中 Go 编译 16.5s，含 NSIS 下载） |
 | GUI 代码变更后重构建 | 重编 tauri 栈后链接，数十秒起 | **< 20s**（纯 Go 增量） |
 | 构建中间产物磁盘 | `target/` 1.5 GB（仅一次干净构建；开发机长期迭代达十几 GB）+ `node_modules` | `build/` 71 MB（含安装器工作区），无 target、无 node_modules |
-| 最终产物 | exe 4.7 MB + MSI 10.8 MB + NSIS 4.2 MB，另需捆绑 7 个 sidecar exe（~21 MB） | 单 exe（内含 1 个 `afterchat` CLI）+ NSIS 安装器；`afterchat` release 6.1 MB（未 strip/LTO） |
+| 最终产物 | exe 4.7 MB + MSI 10.8 MB + NSIS 4.2 MB，另需捆绑 7 个 sidecar exe（~21 MB） | **GUI exe 16.0 MB**（内含 1 个 `afterchat` CLI）+ NSIS 安装器 5.3 MB；独立 `afterchat.exe` 6.1 MB（未 strip/LTO） |
 | 工具链 | Rust + Bun + Tauri CLI + NSIS + WiX | Go + （Bun/Vite 不需要：裸 HTML/JS 直接 serve） |
 
 > 注：Tauri 数字为本机干净 workspace 的实测；CI 冷机更慢。mygo 侧

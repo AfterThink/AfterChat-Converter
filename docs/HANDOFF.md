@@ -12,6 +12,7 @@
 - **单 bin 迁移已完成**：7 个平台 crate 变成纯 lib，实现 `afterchat_source::Source`；唯一二进制 `afterchat` 支持 `auto` / `<source>` / `inspect` / `unpack` / `list`、`--json`、退出码。
 - `gui-go` 只调用 `afterchat inspect/auto --json`，Go 侧的后缀白名单、文件名预判、AfterChat 解包、输出路径猜测全部删除。
 - Rust 全 workspace 108 passed；`gui-go` 的 `go test ./...` 与 e2e 拖放脚本均通过。
+- 单 bin release：GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB。
 - 契约见 `docs/CLI.md`；分支 `feat/single-bin-cli`，待 review 后提交。
 
 ## 单 bin 迁移（已完成，待提交）
@@ -24,6 +25,11 @@
 - [x] `gui-go`：只调用 `afterchat inspect/auto --json`；删除 Go 侧白名单 / 预判 / 解包 / 输出路径预测。
 - [x] `prepare-sidecars` 只编译并复制 `afterchat`；GUI e2e 成功 / 失败路径均通过。
 - [ ] review 后提交到 `feat/single-bin-cli`，再合并回 `master`。
+
+## 最近完成（单 bin / 发布流水线）
+
+- `release.yml` 已从 Tauri 切到 `gui-go` / mygo：`prepare-sidecars` → `go tool mygo build` → 安装器 + 便携包 + 独立 CLI。
+- 发布版本来源改为 `gui-go/mygo.json`；产物实测 GUI exe 16.0 MB、安装器 5.3 MB、CLI 6.1 MB。
 
 ## 最近完成（0.4.1）
 
@@ -95,7 +101,6 @@ go build -tags e2e -o build/app-e2e.exe .
 
 | 优先级 | 事项 | 目标 / 验收 | 备注 |
 | :--- | :--- | :--- | :--- |
-| 待定 | **发布流水线二期** | `release.yml` 从 Tauri 切到 `gui-go` / mygo；产出安装包 + 绿色包 + `v<version>` tag / GitHub Release | 与「移除 Tauri」「合并单 bin」联动，顺序需一起排 |
 | 待定 | **移除 Tauri GUI** | 删除 `gui/`、根 `Cargo.toml` 的 `gui/src-tauri` member、CI 里的 Bun / Tauri 版本检查、README 与 docs 的 Tauri 构建指引 | 先确认没有外部用户仍依赖 Tauri 版；`docs/GUI.md` 已切到 mygo 版 |
 | 待定 | **统一版本号位置** | 单一事实来源（建议根 `VERSION` 或 `gui-go/mygo.json`），构建、CI、页面展示、安装包全部读取它 | 当前人工维护 6 处：`gui-go/mygo.json`、`gui-go/web/index.html`、`gui/package.json`、`gui/src-tauri/{Cargo.toml,tauri.conf.json}`、`gui/src/index.html`；CI 只校验其中 4 处 |
 
