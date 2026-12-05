@@ -56,11 +56,13 @@ type LaunchConfig struct {
 	Lang       string `json:"lang"`
 }
 
-// InputInfo 输入路径的基本信息。
+// InputInfo 输入路径的基本信息。Rejected 为 true 表示后缀不在白名单
+// （zip/json/无后缀），前端直接显示不识别，不拉起任何 CLI。
 type InputInfo struct {
-	Path  string `json:"path"`
-	Name  string `json:"name"`
-	IsDir bool   `json:"isDir"`
+	Path     string `json:"path"`
+	Name     string `json:"name"`
+	IsDir    bool   `json:"isDir"`
+	Rejected bool   `json:"rejected"`
 }
 
 // ConvertRequest 一次转换请求，Converter 为 nil 时依次尝试全部转换器。
@@ -151,6 +153,7 @@ func (App) ChooseSaveFile(ctx context.Context, defaultPath string) (string, erro
 }
 
 // InspectInput 校验输入路径存在（目录时还须含 JSON 文件），返回基本信息。
+// 后缀白名单：zip / json / 无后缀（aistudio 导出），其余直接拒绝。
 func (App) InspectInput(path string) (InputInfo, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -166,9 +169,17 @@ func (App) InspectInput(path string) (InputInfo, error) {
 		if !contains {
 			return InputInfo{}, fmt.Errorf("目录中没有可转换的 JSON 文件：%s", path)
 		}
+		return InputInfo{Path: path, Name: name, IsDir: true}, nil
 	}
 
-	return InputInfo{Path: path, Name: name, IsDir: info.IsDir()}, nil
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".zip", ".json", "":
+		// 放行：各家导出包与 aistudio 的无后缀 JSON
+	default:
+		return InputInfo{Path: path, Name: name, Rejected: true}, nil
+	}
+
+	return InputInfo{Path: path, Name: name}, nil
 }
 
 // RevealInFileManager 在文件管理器中显示输出路径：文件则选中之，目录则打开。
@@ -319,6 +330,7 @@ func runSidecar(ctx context.Context, kind converterKind, args []string, lines *m
 	}
 
 	cmd := exec.CommandContext(ctx, exePath, args...)
+	hideConsoleWindow(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return ConvertResult{}, fmt.Errorf("无法创建转换器 %s 的 stdout 管道: %w", kind, err)

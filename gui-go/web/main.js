@@ -16,6 +16,10 @@ const i18n = {
     errorTitle: "Why it failed",
     copy: "Copy",
     details: "Raw log",
+    errUnknown: "Unrecognized file — drop a supported export instead",
+    errParse: "Couldn't parse the file contents — the export may be incomplete",
+    errMissing: "That file can't be found anymore",
+    errGeneric: "Conversion failed",
     switchToZh: "Switch to Chinese",
     switchToEn: "Switch to English",
     aboutDesc: "",
@@ -39,6 +43,10 @@ const i18n = {
     errorTitle: "失败原因",
     copy: "复制详情",
     details: "原始日志",
+    errUnknown: "无法识别这个文件，拖入支持的导出文件试试",
+    errParse: "文件内容解析失败，导出可能不完整",
+    errMissing: "找不到这个文件了",
+    errGeneric: "转换失败了",
     switchToZh: "切换到中文",
     switchToEn: "切换到英文",
     aboutDesc: "",
@@ -78,6 +86,7 @@ const state = {
   isBusy: false,
   revealPath: "",
   errorMessage: "",
+  errorKey: "",
   streamLines: [],
   resetTimer: null,
   detailsOpen: false,
@@ -95,7 +104,9 @@ const elements = {
   revealButton: document.querySelector("#reveal-button"),
   statusSub: document.querySelector("#status-sub"),
   errorMessage: document.querySelector("#error-message"),
-  errorTitleRow: document.querySelector("#error-title-row"),
+  errorMessageText: document.querySelector("#error-message-text"),
+  errorTitleRow: document.querySelector("#error-row"),
+  errorActions: document.querySelector("#error-actions"),
   btnErrorDetails: document.querySelector("#btn-error-details"),
   btnCopyError: document.querySelector("#btn-copy-error"),
   outputToggle: document.querySelector("#output-toggle"),
@@ -114,7 +125,6 @@ const elements = {
   aboutDesc: document.querySelector("#i18n-about-desc"),
   helpModeDesc: document.querySelector("#i18n-help-mode-desc"),
   supportedFormats: document.querySelector("#i18n-supported-formats"),
-  errorTitle: document.querySelector("#i18n-error-title"),
   btnClose: document.querySelector("#btn-close"),
   outputPreference: document.querySelector("#output-preference"),
 };
@@ -129,7 +139,6 @@ function updateI18nUI() {
   const t = getT();
   elements.inplaceLabel.textContent = t.inplace;
   elements.revealLabel.textContent = t.reveal;
-  elements.errorTitle.textContent = t.errorTitle;
   elements.currentLangText.textContent = state.lang === "zh" ? "中" : "EN";
   elements.btnLang.title = state.lang === "zh" ? t.switchToEn : t.switchToZh;
   elements.btnLang.setAttribute("aria-label", elements.btnLang.title);
@@ -237,33 +246,21 @@ elements.icon.addEventListener("keydown", async (event) => {
   await pickInputFile();
 });
 
-// 转换器输出的流式回显：处理中实时显示最近几行，结束时恢复常规状态
+// 转换器输出的流式回显：仅收集到 state，处理中不展示（用户只看 spinner），
+// 失败时作为详情内容使用
 function appendStreamLine(line) {
   state.streamLines.push(line);
-  if (state.phase !== "processing") return;
-  elements.detailsText.textContent = state.streamLines.slice(-6).join("\n");
-  elements.detailsPanel.classList.remove("hidden");
 }
 
-function showError(message) {
+// 转换失败：human 为一行人话的 i18n key，raw 为 CLI 原始日志（供复制/展开）
+function failWith(errorKey, raw) {
   state.isBusy = false;
   state.phase = "error";
   state.revealPath = "";
-  state.errorMessage = message;
+  state.errorMessage = raw || "";
+  state.errorKey = errorKey;
   state.detailsOpen = false;
   render();
-}
-
-// 从原始日志里提取人话那行：剥掉 "[2026-... ERROR chatgpt]" 之类的前缀
-function humanizeError(raw) {
-  const text = (raw || "").trim();
-  if (!text) return "";
-  // 取第一个非空行（stderr 常见前导空行）
-  const first = text.split("\n").find((l) => l.trim()) ?? text;
-  const cleaned = first
-    .replace(/^\[[\d:.TZ-]+\s+(?:ERROR|WARN|INFO|DEBUG)\s+[^\]]*\]\s*/i, "")
-    .trim();
-  return cleaned || text;
 }
 
 async function copyText(text) {
@@ -361,7 +358,17 @@ async function handleDrop(paths) {
   render();
 
   try {
-    const input = await mygo.call("App.InspectInput", targetPath);
+    let input;
+    try {
+      input = await mygo.call("App.InspectInput", targetPath);
+    } catch (error) {
+      failWith("errMissing", normalizeErrorMessage(error));
+      return;
+    }
+    if (input.rejected) {
+      failWith("errUnknown", "");
+      return;
+    }
     const converter = selectConverter(input);
 
     const outputPath = await resolveOutputPath(input, converter);
@@ -391,10 +398,12 @@ async function handleDrop(paths) {
       render();
       scheduleReset();
     } else {
-      showError([result.stderr, result.stdout].filter(Boolean).join("\n") || "Conversion failed.");
+      const raw = [result.stderr, result.stdout].filter(Boolean).join("\n");
+      const parsed = /failed to parse|no mapping|invalid/i.test(raw);
+      failWith(parsed ? "errParse" : "errGeneric", raw || "Conversion failed.");
     }
   } catch (error) {
-    showError(normalizeErrorMessage(error));
+    failWith("errGeneric", normalizeErrorMessage(error));
   }
 }
 
@@ -480,15 +489,22 @@ function render() {
   elements.statusSub.textContent = showSub ? state.revealPath.split(/[\\/]/).pop() : "";
   elements.statusSub.classList.toggle("is-hidden", !showSub);
 
-  // 错误/进度面板：processing 实时回显流式日志，error 展示人话 + 可展开的原始日志
+  // 错误面板：只展示一行人话，原始日志收在可展开详情里；
+  // 处理中不再展示日志（用户只看 spinner）
   const isError = state.phase === "error";
-  const showPanel = isError ? !!state.errorMessage : state.phase === "processing";
+  const showPanel = isError; // failWith 必带 errorKey，被拦截的失败也有一行人话
   elements.detailsPanel.classList.toggle("hidden", !showPanel);
-  elements.errorMessage.textContent = isError ? humanizeError(state.errorMessage) : "";
-  elements.detailsText.textContent = isError
-    ? state.errorMessage
-    : state.streamLines.slice(-6).join("\n");
-  elements.errorTitleRow.hidden = !isError;
+  elements.errorMessageText.querySelectorAll(".error-copy").forEach((copy) => {
+    copy.textContent = isError ? (getT()[state.errorKey] || getT().errGeneric) : "";
+  });
+  // 长文案无缝循环：两份文本首尾相接，只在溢出时匀速滚动
+  requestAnimationFrame(() => {
+    const copy = elements.errorMessageText.querySelector(".error-copy");
+    const overflow = copy ? copy.offsetWidth - elements.errorMessage.clientWidth : 0;
+    elements.errorMessageText.classList.toggle("is-scrolling", isError && overflow > 4);
+  });
+  elements.detailsText.textContent = isError ? state.errorMessage : "";
+  elements.errorActions.hidden = !isError || !state.errorMessage; // 被拦截的失败没有 CLI 日志，不渲染操作按钮
   elements.detailsPanel.classList.toggle("is-expanded", isError && state.detailsOpen);
   elements.revealButton.classList.toggle("is-gone", state.phase !== "success" || !state.revealPath);
   elements.outputToggle.disabled = state.isBusy;

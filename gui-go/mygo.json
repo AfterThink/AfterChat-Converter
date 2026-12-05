@@ -2,7 +2,7 @@
   "name": "AfterChat Converter",
   "slug": "afterchat-converter",
   "identifier": "com.afterthink.afterchat-converter",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "main": ".",
   "frontendDist": "web",
   "out": "build"

@@ -201,7 +201,7 @@ body {
 }
 
 .content-toggle {
-  gap: 8px;
+  gap: 6px;
   padding: 0;
   background: transparent;
   border: none;
@@ -216,6 +216,7 @@ body {
 .toggle-label {
   font-size: 13px;
   font-weight: 400;
+  line-height: 20px; /* 与开关同高，CJK 基线不再偏移 */
   color: var(--text-secondary);
   user-select: none;
 }
@@ -225,8 +226,8 @@ body {
 }
 
 .slider {
-  width: 40px;
-  height: 24px;
+  width: 32px;
+  height: 20px;
   background-color: rgba(60, 60, 67, 0.18);
   border-radius: 999px;
   position: relative;
@@ -238,8 +239,8 @@ body {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   background-color: white;
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0,0,0,0.14);
@@ -251,7 +252,7 @@ input:checked + .slider {
 }
 
 input:checked + .slider::after {
-  transform: translateX(16px);
+  transform: translateX(12px);
 }
 
 /* Main Content */
@@ -399,44 +400,43 @@ input:checked + .slider::after {
   pointer-events: none;
 }
 
-/* Error Panel：绝对定位铺在 footer 里，出现/消失不挤压内容 */
+/* Error Panel：贴内容的窄条，水平居中、底边锚定；
+   宽度全程锁死（由消息行决定），点 ⌃ 后日志在窄条内向下展开 */
 .error-panel {
   position: absolute;
-  left: var(--spacing-lg);
-  right: var(--spacing-lg);
+  left: 0;
+  right: 0;
   bottom: var(--spacing-lg);
-  max-width: 100%;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--spacing-lg));
+  /* 展开动画的横向部分：min-width 0 -> 312px 可插值，宽度平滑左右撑开 */
+  transition: min-width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   text-align: left;
   background: linear-gradient(180deg, #fff7f7 0%, #fff3f2 100%);
   border: 1px solid rgba(255, 59, 48, 0.14);
   border-radius: var(--radius-md);
-  padding: 10px 12px;
+  padding: 8px 10px;
   box-shadow: 0 8px 14px rgba(255, 59, 48, 0.07);
   animation: fade-up-in 0.28s ease-out;
 }
 
-.error-title-row {
+.error-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-/* hidden 属性会被上面的 display:flex 覆盖，必须显式补回 */
-.error-title-row[hidden] {
-  display: none;
-}
-
-.error-heading {
-  color: var(--error-color);
-  font-weight: 600;
-  font-size: 13px;
-  line-height: 1.2;
+  gap: 8px;
+  width: 100%;
 }
 
 .error-actions {
   display: flex;
   gap: 2px;
+  flex-shrink: 0;
+}
+
+.error-actions[hidden] {
+  display: none;
 }
 
 .error-action-btn {
@@ -455,24 +455,69 @@ input:checked + .slider::after {
   color: var(--error-color);
 }
 
+/* 展开方向朝上：收起时 ⌃，展开后旋转成 ⌄（收起向下） */
+#btn-error-details svg {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.error-panel.is-expanded #btn-error-details svg {
+  transform: rotate(180deg);
+}
+
 .error-action-btn.is-copied {
   color: var(--success-color);
 }
 
-/* 人话那行：常规字体、可读字号，限 2 行防止面板长高盖住内容 */
+/* 人话那行：单行裁剪；溢出时内部两份文本首尾相接匀速循环 */
 .error-message {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
   font-size: 13px;
   color: #5c2b26;
   line-height: 1.45;
-  word-break: break-word;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
 }
 
-/* 原始日志：默认收起，点「详情」展开 */
+.error-message-text {
+  display: flex;
+  width: max-content;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.error-copy {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 28px; /* 两份文本之间的间距（margin 不计入 offsetWidth，便于量纯文本宽度） */
+}
+
+/* 不滚动时第二份仅用于接续，隐藏掉，避免看到重复文案 */
+.error-copy + .error-copy {
+  display: none;
+}
+
+.error-message-text.is-scrolling {
+  /* 先停 1 秒让人读完首屏，再开始无缝循环 */
+  animation: marquee 18s linear 1s infinite;
+}
+
+.error-message-text.is-scrolling .error-copy + .error-copy {
+  display: inline-block;
+}
+
+/* 无缝循环：轨道里两份等宽文本，位移半程即首尾相接 */
+@keyframes marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+
+/* 原始日志：默认收起，点 ⌃ 在窄条内向下展开；
+   width:0 + min-width:100% 让它不撑宽面板 */
 .error-panel pre {
+  width: 0;
+  min-width: 100%;
   margin-top: 0;
   white-space: pre-wrap;
   word-break: break-all;
@@ -481,30 +526,43 @@ input:checked + .slider::after {
   font-size: 10px;
   line-height: 1.3;
   overflow-y: auto;
-  max-height: 0;
+  /* 固定高度展开（而非随内容）：保证盖住主界面「失败」二字，
+     展开时详情即视觉焦点 */
+  height: 0;
+  max-height: 84px;
   opacity: 0;
   transition:
-    max-height var(--transition-fast),
-    opacity var(--transition-fast),
-    margin-top var(--transition-fast);
+    height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease,
+    margin-top 0.3s ease;
 }
 
-/* 处理中的流式日志面板：进度而非失败，用中性色 */
-.card[data-phase="processing"] .error-panel {
-  background: #f5f5f7;
-  border-color: rgba(0, 0, 0, 0.06);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+.error-panel.is-expanded {
+  min-width: 312px;
 }
 
-.card[data-phase="processing"] .error-panel pre {
-  color: var(--text-secondary);
-}
-
-.error-panel.is-expanded pre,
-.card[data-phase="processing"] .error-panel pre {
-  max-height: 56px;
+.error-panel.is-expanded pre {
+  height: 84px;
   opacity: 1;
   margin-top: 8px;
+}
+
+/* 细滚动条：6px 圆角半透明，透明轨道 */
+.error-panel pre::-webkit-scrollbar {
+  width: 6px;
+}
+
+.error-panel pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.error-panel pre::-webkit-scrollbar-thumb {
+  background: rgba(255, 59, 48, 0.25);
+  border-radius: 999px;
+}
+
+.error-panel pre::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 59, 48, 0.4);
 }
 
 .card[data-phase="error"] .card-content {
@@ -707,8 +765,7 @@ input:checked + .slider::after {
   .error-panel { background: linear-gradient(180deg, #3c2222 0%, #341b1b 100%); border-color: #5a3232; }
   .error-panel .error-message { color: #ffd7d3; }
   .error-panel pre { color: rgba(255, 204, 204, 0.65); }
-  .card[data-phase="processing"] .error-panel { background: #2c2c2e; border-color: rgba(255, 255, 255, 0.08); }
-  .card[data-phase="processing"] .error-panel pre { color: rgba(235, 235, 245, 0.6); }
+  .error-panel pre::-webkit-scrollbar-thumb { background: rgba(255, 204, 204, 0.3); }
   
   .modal-overlay {
     background: rgba(0, 0, 0, 0.75);
