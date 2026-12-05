@@ -10,7 +10,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 use std::time::UNIX_EPOCH;
 
 use anyhow::{Context, Result, bail};
@@ -18,26 +17,33 @@ use chatformat::{
     Conversation, Message, MetadataLine, Role, SINGLE_NAME_MAX, UNKNOWN_MODEL,
     sanitize_filename_with,
 };
-use clap::Parser;
 use filetime::{FileTime, set_file_times};
 use log::{error, info, warn};
 use rayon::prelude::*;
 use serde::Deserialize;
 use walkdir::WalkDir;
 
-#[derive(Debug, Parser)]
-#[command(
-    name = "ai-studio",
-    version,
-    about = "Convert Google AI Studio export JSON into AfterChat Markdown"
-)]
-struct Cli {
-    /// Input JSON file, or a directory containing JSON files
-    input: PathBuf,
+// ═══════════════════════════════════════════════════════════
+//  对外 API
+// ═══════════════════════════════════════════════════════════
 
-    /// Output `.md` file (single input) or output directory (directory input)
-    #[arg(short, long)]
-    output: Option<PathBuf>,
+#[derive(Debug, Clone)]
+pub struct ConvertOptions {
+    /// 输入 JSON 文件，或包含 JSON 的目录
+    pub input: PathBuf,
+    /// 单文件时的 `.md` 路径；目录输入时的输出根目录
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct RunSummary {
+    pub conversations: usize,
+    pub failed: usize,
+    pub outputs: Vec<PathBuf>,
+}
+
+pub fn run_conversion(options: ConvertOptions) -> Result<RunSummary> {
+    run(&options.input, options.output.as_deref())
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -314,7 +320,7 @@ fn output_for_tree_member(
     }
 }
 
-fn run(input: &Path, output: Option<&Path>) -> Result<usize> {
+fn run(input: &Path, output: Option<&Path>) -> Result<RunSummary> {
     if !input.exists() {
         bail!("input path does not exist: {}", input.display());
     }
@@ -327,7 +333,11 @@ fn run(input: &Path, output: Option<&Path>) -> Result<usize> {
             .with_context(|| format!("failed to write {}", target.display()))?;
         copy_times(&target, input);
         info!("wrote {}", target.display());
-        return Ok(1);
+        return Ok(RunSummary {
+            conversations: 1,
+            failed: 0,
+            outputs: vec![target],
+        });
     }
 
     if !input.is_dir() {
@@ -365,34 +375,89 @@ fn run(input: &Path, output: Option<&Path>) -> Result<usize> {
         })
         .collect();
 
-    let mut written = 0;
+    let mut outputs = Vec::new();
+    let mut failed = 0;
     for result in results {
         match result {
             Ok(target) => {
-                written += 1;
                 info!("wrote {}", target.display());
+                outputs.push(target);
             }
-            Err(err) => error!("{err:#}"),
+            Err(err) => {
+                failed += 1;
+                error!("{err:#}");
+            }
         }
     }
 
     info!(
-        "converted {written}/{} files under {}",
+        "converted {}/{} files under {}",
+        outputs.len(),
         files.len(),
         input.display()
     );
-    Ok(written)
+    Ok(RunSummary {
+        conversations: outputs.len(),
+        failed,
+        outputs,
+    })
 }
 
-fn main() -> ExitCode {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    let cli = Cli::parse();
-    match run(&cli.input, cli.output.as_deref()) {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(err) => {
-            error!("{err:#}");
-            ExitCode::from(1)
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        "ai-studio"
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if let Some(reason) = entries.iter().find_map(|entry| {
+                detect::filename_hint(entry, &["ai-studio", "aistudio", "gemini"])
+            }) {
+                return afterchat_source::Probe::likely(reason);
+            }
+            return afterchat_source::Probe::unknown();
         }
+
+        let ext = detect::extension(input);
+        if (ext == "json" || ext.is_empty())
+            && let Some(shape) = detect::json_shape(input)
+            && shape.has_any(&["chunkedPrompt", "runSettings", "systemInstruction"])
+        {
+            return afterchat_source::Probe::definite("JSON contains AI Studio fields");
+        }
+        if let Some(reason) = detect::filename_hint(input, &["ai-studio", "aistudio", "gemini"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, input: &Path) -> afterchat_source::OutputKind {
+        if input.is_dir() {
+            afterchat_source::OutputKind::Directory
+        } else {
+            afterchat_source::OutputKind::File { ext: ".md" }
+        }
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            input: request.single_input()?.to_path_buf(),
+            output: request.output.clone(),
+        })?;
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.conversations,
+            failed: summary.failed,
+            outputs: summary.outputs,
+            warnings: Vec::new(),
+        })
     }
 }
 

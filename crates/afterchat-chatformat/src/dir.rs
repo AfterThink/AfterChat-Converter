@@ -62,11 +62,11 @@ pub fn write_directory(export: &DirExport<'_>) -> Result<()> {
         let entry = entry_name(conversation, position, total, export.name_style, &mut used);
         let target_file = export.output.join(&entry);
 
-        if let Some(parent) = target_file.parent() {
-            if !parent.exists() {
-                fs::create_dir_all(parent)
-                    .with_context(|| format!("failed to create directory {}", parent.display()))?;
-            }
+        if let Some(parent) = target_file.parent()
+            && !parent.exists()
+        {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create directory {}", parent.display()))?;
         }
 
         fs::write(&target_file, markdown.as_bytes())

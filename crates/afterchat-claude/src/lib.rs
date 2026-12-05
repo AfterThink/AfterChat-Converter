@@ -396,12 +396,11 @@ fn display_title(title: &str) -> String {
 fn resolve_target(input: &Path, output: Option<&Path>, zip_name: String) -> Result<PathBuf> {
     match output {
         Some(path) => {
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent).with_context(|| {
-                        format!("failed to create output dir {}", parent.display())
-                    })?;
-                }
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("failed to create output dir {}", parent.display()))?;
             }
             Ok(path.to_path_buf())
         }
@@ -417,6 +416,77 @@ fn resolve_target(input: &Path, output: Option<&Path>, zip_name: String) -> Resu
 
 fn is_zip(path: &Path) -> bool {
     extension(path).as_deref() == Some("zip")
+}
+
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        PLATFORM
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if let Some(reason) = entries
+                .iter()
+                .find_map(|entry| detect::filename_hint(entry, &["claude", "batch"]))
+            {
+                return afterchat_source::Probe::likely(reason);
+            }
+            return afterchat_source::Probe::unknown();
+        }
+
+        let ext = detect::extension(input);
+        if ext == "zip"
+            && let Some(head) = detect::zip_entry_head(input, "conversations.json", 64 * 1024)
+            && head.contains("\"chat_messages\"")
+        {
+            return afterchat_source::Probe::definite("conversations.json contains chat_messages");
+        }
+        if (ext == "json" || ext.is_empty())
+            && let Some(shape) = detect::json_shape(input)
+            && shape.has("chat_messages")
+        {
+            return afterchat_source::Probe::definite("JSON contains Claude chat_messages");
+        }
+        if ext == "zip"
+            && let Some(names) = detect::zip_entry_names(input)
+            && names.iter().any(|name| {
+                let name = name.to_ascii_lowercase();
+                name == "projects.json" || name == "users.json"
+            })
+        {
+            return afterchat_source::Probe::likely("ZIP contains Claude export files");
+        }
+        if let Some(reason) = detect::filename_hint(input, &["claude", "batch"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, _input: &Path) -> afterchat_source::OutputKind {
+        afterchat_source::OutputKind::Directory
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            input: request.single_input()?.to_path_buf(),
+            output: request.output.clone(),
+            show_progress: request.show_progress,
+        })?;
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.conversations,
+            failed: summary.failed,
+            outputs: summary.output.into_iter().collect(),
+            warnings: Vec::new(),
+        })
+    }
 }
 
 #[cfg(test)]

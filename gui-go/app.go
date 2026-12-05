@@ -1,8 +1,8 @@
 package main
 
 import (
-	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
@@ -21,34 +21,11 @@ import (
 //go:embed mygo.json
 var appConfigFS embed.FS
 
-// sidecarFS 内嵌 7 个 Rust 转换器 CLI（由 cmd/prepare-sidecars 从 workspace
-// 编译产物复制而来）。go:embed 把它们打进单个可执行文件，运行时解压到
-// 用户缓存目录后以子进程方式调用——沿用 Tauri 版的 sidecar 语义。
+// sidecarFS 内嵌单个 afterchat CLI（由 cmd/prepare-sidecars 从 workspace
+// 编译产物复制而来）。运行时解压到用户缓存目录，再以子进程方式调用。
 //
 //go:embed all:sidecars
 var sidecarFS embed.FS
-
-type converterKind string
-
-const (
-	converterAIStudio converterKind = "ai-studio"
-	converterCherry   converterKind = "cherry"
-	converterQwen     converterKind = "qwen"
-	converterClaude   converterKind = "claude"
-	converterRikka    converterKind = "rikka"
-	converterChatGPT  converterKind = "chatgpt"
-	converterDeepSeek converterKind = "deepseek"
-)
-
-var allConverters = []converterKind{
-	converterAIStudio,
-	converterCherry,
-	converterQwen,
-	converterClaude,
-	converterRikka,
-	converterChatGPT,
-	converterDeepSeek,
-}
 
 // LaunchConfig 启动参数：导入模式的固定输出路径与界面语言。
 type LaunchConfig struct {
@@ -56,28 +33,37 @@ type LaunchConfig struct {
 	Lang       string `json:"lang"`
 }
 
-// InputInfo 输入路径的基本信息。Rejected 为 true 表示后缀不在白名单
-// （zip/json/无后缀），前端直接显示不识别，不拉起任何 CLI。
+// InputInfo 输入探测结果，由 `afterchat inspect --json` 映射而来。
+// Rejected 表示 CLI 明确判定不支持该后缀/容器。
 type InputInfo struct {
-	Path     string `json:"path"`
-	Name     string `json:"name"`
-	IsDir    bool   `json:"isDir"`
-	Rejected bool   `json:"rejected"`
+	Path       string `json:"path"`
+	Name       string `json:"name"`
+	IsDir      bool   `json:"isDir"`
+	Rejected   bool   `json:"rejected"`
+	Supported  bool   `json:"supported"`
+	Source     string `json:"source,omitempty"`
+	Confidence string `json:"confidence,omitempty"`
+	OutputKind string `json:"outputKind,omitempty"`
+	OutputExt  string `json:"outputExt,omitempty"`
+	Archive    bool   `json:"archive,omitempty"`
 }
 
-// ConvertRequest 一次转换请求，Converter 为 nil 时依次尝试全部转换器。
+// ConvertRequest 一次转换请求。始终走 `afterchat auto`，由 CLI 负责
+// 来源判定、回退与 AfterChat ZIP 解包。
 type ConvertRequest struct {
-	Converter  *string `json:"converter,omitempty"`
-	InputPath  string  `json:"inputPath"`
-	OutputPath string  `json:"outputPath,omitempty"`
+	InputPath  string `json:"inputPath"`
+	OutputPath string `json:"outputPath,omitempty"`
 }
 
-// ConvertResult 转换结果，语义与 Tauri 版 main.rs 的 ConvertResponse 一致。
+// ConvertResult 转换结果。ErrorCode 直接映射 CLI 的 JSON 错误码，
+// 前端不再靠正则猜错误类型。
 type ConvertResult struct {
 	ExitCode   int    `json:"exitCode"`
 	Stdout     string `json:"stdout"`
 	Stderr     string `json:"stderr"`
 	OutputPath string `json:"outputPath"`
+	ErrorCode  string `json:"errorCode,omitempty"`
+	Message    string `json:"message,omitempty"`
 }
 
 // App 暴露给前端页面的服务。页面通过 window.mygo.call("App.Xxx", ...) 调用。
@@ -109,7 +95,7 @@ func (App) ChooseInputFile(ctx context.Context) (string, error) {
 		Parent: mygo.CallerWindow(ctx),
 		Title:  "Select input file",
 		Filters: []mygo.FileFilter{
-			{Name: "Export Files", Extensions: []string{"json", "zip", "db"}},
+			{Name: "Export Files", Extensions: []string{"json", "zip", "db", "sqlite"}},
 		},
 	})
 	if err != nil {
@@ -144,7 +130,7 @@ func (App) ChooseSaveFile(ctx context.Context, defaultPath string) (string, erro
 		Parent:      mygo.CallerWindow(ctx),
 		Title:       "Select destination...",
 		DefaultPath: defaultPath,
-		Filters:     []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md"}}},
+		Filters:     []mygo.FileFilter{{Name: "Export", Extensions: []string{"md", "zip"}}},
 	})
 	if err != nil {
 		return "", err
@@ -152,34 +138,32 @@ func (App) ChooseSaveFile(ctx context.Context, defaultPath string) (string, erro
 	return path, nil
 }
 
-// InspectInput 校验输入路径存在（目录时还须含 JSON 文件），返回基本信息。
-// 后缀白名单：zip / json / 无后缀（aistudio 导出），其余直接拒绝。
+// InspectInput 调用 `afterchat inspect --json`，把探测结果映射成 InputInfo。
 func (App) InspectInput(path string) (InputInfo, error) {
-	info, err := os.Stat(path)
+	exe, err := ensureSidecar()
 	if err != nil {
-		return InputInfo{}, fmt.Errorf("无法读取输入路径 %s: %w", path, err)
+		return InputInfo{}, err
 	}
 
-	name := filepath.Base(path)
-	if info.IsDir() {
-		contains, err := directoryContainsJSON(path)
-		if err != nil {
-			return InputInfo{}, fmt.Errorf("无法读取目录 %s: %w", path, err)
-		}
-		if !contains {
-			return InputInfo{}, fmt.Errorf("目录中没有可转换的 JSON 文件：%s", path)
-		}
-		return InputInfo{Path: path, Name: name, IsDir: true}, nil
+	stdout, stderr, exitCode, err := runCapture(exe, buildInspectArgs(path))
+	if err != nil {
+		return InputInfo{}, err
 	}
 
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".zip", ".json", "":
-		// 放行：各家导出包与 aistudio 的无后缀 JSON
-	default:
-		return InputInfo{Path: path, Name: name, Rejected: true}, nil
+	var payload inspectPayload
+	if err := json.Unmarshal(stdout, &payload); err != nil {
+		return InputInfo{}, fmt.Errorf(
+			"inspect 失败（exit %d）：%s",
+			exitCode,
+			firstNonEmpty(strings.TrimSpace(stderr), strings.TrimSpace(string(stdout))),
+		)
+	}
+	if !payload.OK {
+		return InputInfo{}, fmt.Errorf("%s", firstNonEmpty(payload.Message, "inspect failed"))
 	}
 
-	return InputInfo{Path: path, Name: name}, nil
+	info := inputInfoFromPayload(path, payload)
+	return info, nil
 }
 
 // RevealInFileManager 在文件管理器中显示输出路径：文件则选中之，目录则打开。
@@ -198,149 +182,27 @@ func (App) RevealInFileManager(path string) error {
 	return revealPath(target)
 }
 
-// RunConversion 执行转换：优先处理 AfterChat ZIP 直接解包；否则拉起
-// sidecar CLI。stdout/stderr 逐行经 lines 流式发给页面刷进度，调用结束后
-// 返回汇总结果。
+// RunConversion 调用 `afterchat auto --json`。stdout 严格是单个 JSON，
+// 进度/日志从 stderr 逐行流式发给页面。
 func (App) RunConversion(ctx context.Context, req ConvertRequest, lines *mygo.Channel[string]) (ConvertResult, error) {
-	inputPath := req.InputPath
-	var outputPath string
-	if req.OutputPath != "" {
-		outputPath = req.OutputPath
-	}
-
-	// 1. 输入本身是 AfterChat 规范 ZIP 时直接解压提取
-	if isAfterChatZip(inputPath) {
-		destDir := unpackDestination(inputPath, outputPath)
-		count, err := unpackZip(inputPath, destDir)
-		if err != nil {
-			return ConvertResult{}, fmt.Errorf("解压 AfterChat 归档包失败：%w", err)
-		}
-		_ = lines.Send(fmt.Sprintf("已直接解压提取 %d 个 AfterChat Markdown 文件至 %s", count, destDir))
-		return ConvertResult{
-			ExitCode:   0,
-			Stdout:     fmt.Sprintf("已直接解压提取 %d 个 AfterChat Markdown 文件至 %s", count, destDir),
-			OutputPath: destDir,
-		}, nil
-	}
-
-	args := buildArgs(inputPath, outputPath)
-
-	// 2. 指定转换器时只跑那一个
-	if req.Converter != nil && *req.Converter != "" {
-		kind := converterKind(*req.Converter)
-		result, err := runSidecar(ctx, kind, args, lines)
-		if err != nil {
-			return ConvertResult{}, err
-		}
-		result.OutputPath = predictOutputPath(&kind, inputPath, outputPath)
-		return result, nil
-	}
-
-	// 3. 未指定时依次尝试全部转换器，首个 exit 0 者胜出
-	lastError := ""
-	for _, kind := range allConverters {
-		result, err := runSidecar(ctx, kind, args, lines)
-		if err != nil {
-			return ConvertResult{}, err
-		}
-		if result.ExitCode == 0 {
-			result.OutputPath = predictOutputPath(&kind, inputPath, outputPath)
-			return result, nil
-		}
-		combined := strings.TrimSpace(strings.Join([]string{result.Stderr, result.Stdout}, "\n"))
-		if combined != "" {
-			if lastError != "" {
-				lastError += "\n"
-			}
-			lastError += combined
-		}
-	}
-
-	return ConvertResult{
-		ExitCode:   1,
-		Stderr:     lastError,
-		OutputPath: predictOutputPath(nil, inputPath, outputPath),
-	}, nil
-}
-
-// ---- sidecar 调用 ----
-
-var (
-	extractOnce sync.Once
-	extractDir  string
-	extractErr  error
-)
-
-// ensureSidecars 把内嵌的 CLI 二进制解压到用户缓存目录，按版本分目录，
-// 已存在且大小一致时跳过。
-func ensureSidecars() (string, error) {
-	extractOnce.Do(func() {
-		version := mygo.App.Version()
-		cache, err := mygo.App.Path(mygo.PathCache)
-		if err != nil {
-			extractErr = err
-			return
-		}
-		dir := filepath.Join(cache, "sidecars", version)
-		entries, err := sidecarFS.ReadDir("sidecars")
-		if err != nil {
-			extractErr = fmt.Errorf("读取内嵌 sidecar 失败：%w", err)
-			return
-		}
-		for _, entry := range entries {
-			if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-				continue
-			}
-			data, err := sidecarFS.ReadFile("sidecars/" + entry.Name())
-			if err != nil {
-				extractErr = fmt.Errorf("读取内嵌 sidecar %s 失败：%w", entry.Name(), err)
-				return
-			}
-			target := filepath.Join(dir, entry.Name())
-			if st, err := os.Stat(target); err == nil && st.Size() == int64(len(data)) {
-				continue
-			}
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				extractErr = err
-				return
-			}
-			if err := os.WriteFile(target, data, 0o755); err != nil {
-				extractErr = fmt.Errorf("解压 sidecar %s 失败：%w", entry.Name(), err)
-				return
-			}
-		}
-		extractDir = dir
-	})
-	return extractDir, extractErr
-}
-
-func runSidecar(ctx context.Context, kind converterKind, args []string, lines *mygo.Channel[string]) (ConvertResult, error) {
-	dir, err := ensureSidecars()
+	exe, err := ensureSidecar()
 	if err != nil {
-		return ConvertResult{}, fmt.Errorf("无法准备转换器 %s: %w", kind, err)
+		return ConvertResult{}, err
 	}
 
-	exeName := string(kind)
-	if filepath.Separator == '\\' {
-		exeName += ".exe"
-	}
-	exePath := filepath.Join(dir, exeName)
-	if _, err := os.Stat(exePath); err != nil {
-		return ConvertResult{}, fmt.Errorf("无法找到转换器二进制 %s: %w", exeName, err)
-	}
-
-	cmd := exec.CommandContext(ctx, exePath, args...)
+	cmd := exec.CommandContext(ctx, exe, buildConvertArgs(req.InputPath, req.OutputPath)...)
 	hideConsoleWindow(cmd)
+
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return ConvertResult{}, fmt.Errorf("无法创建转换器 %s 的 stdout 管道: %w", kind, err)
+		return ConvertResult{}, fmt.Errorf("无法创建 afterchat stdout 管道: %w", err)
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		return ConvertResult{}, fmt.Errorf("无法创建转换器 %s 的 stderr 管道: %w", kind, err)
+		return ConvertResult{}, fmt.Errorf("无法创建 afterchat stderr 管道: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
-		return ConvertResult{}, fmt.Errorf("无法启动转换器 %s: %w", kind, err)
+		return ConvertResult{}, fmt.Errorf("无法启动 afterchat: %w", err)
 	}
 
 	var (
@@ -349,7 +211,10 @@ func runSidecar(ctx context.Context, kind converterKind, args []string, lines *m
 		stderrBuf strings.Builder
 	)
 	wg.Add(2)
-	go streamInto(&wg, stdout, &stdoutBuf, lines)
+	go func() {
+		defer wg.Done()
+		_, _ = io.Copy(&stdoutBuf, stdout)
+	}()
 	go streamInto(&wg, stderr, &stderrBuf, lines)
 	wg.Wait()
 
@@ -361,19 +226,214 @@ func runSidecar(ctx context.Context, kind converterKind, args []string, lines *m
 		} else if ctx.Err() != nil {
 			exitCode = -1
 		} else {
-			return ConvertResult{}, fmt.Errorf("转换器 %s 运行失败: %w", kind, err)
+			return ConvertResult{}, fmt.Errorf("afterchat 运行失败: %w", err)
 		}
 	}
 
-	return ConvertResult{
+	result := ConvertResult{
 		ExitCode: exitCode,
 		Stdout:   strings.TrimSpace(stdoutBuf.String()),
 		Stderr:   strings.TrimSpace(stderrBuf.String()),
-	}, nil
+	}
+
+	payload, parseErr := parseConvertPayload(result.Stdout)
+	if parseErr == nil {
+		if payload.OK {
+			result.OutputPath = chooseOutputPath(payload.Outputs, req.OutputPath, req.InputPath)
+		} else {
+			result.ErrorCode = payload.Code
+			result.Message = payload.Message
+		}
+	}
+
+	if exitCode != 0 && result.ErrorCode == "" {
+		result.ErrorCode = errorCodeFromExit(exitCode)
+		result.Message = firstNonEmpty(strings.TrimSpace(result.Stderr), result.Stdout)
+	}
+	if exitCode == 0 && parseErr != nil {
+		return ConvertResult{}, fmt.Errorf("afterchat 返回了无效 JSON: %w", parseErr)
+	}
+
+	return result, nil
 }
 
-// streamInto 把命令输出逐行流式发给页面并收集到 buffer。进度条类输出
-// （\r 刷新、无换行结尾）按行读取，行内 \r 保留原样。
+// ---- afterchat 调用 ----
+
+type inspectPayload struct {
+	OK         bool    `json:"ok"`
+	Path       string  `json:"path"`
+	Kind       string  `json:"kind"`
+	Supported  bool    `json:"supported"`
+	Source     *string `json:"source"`
+	Confidence string  `json:"confidence"`
+	Archive    bool    `json:"archive"`
+	OutputKind string  `json:"outputKind"`
+	OutputExt  *string `json:"outputExt"`
+	Reason     *string `json:"reason"`
+	Code       string  `json:"code"`
+	Message    string  `json:"message"`
+}
+
+type convertPayload struct {
+	OK            bool     `json:"ok"`
+	Source        string   `json:"source"`
+	Outputs       []string `json:"outputs"`
+	Conversations int      `json:"conversations"`
+	Failed        int      `json:"failed"`
+	Warnings      []string `json:"warnings"`
+	Code          string   `json:"code"`
+	Message       string   `json:"message"`
+}
+
+func buildInspectArgs(inputPath string) []string {
+	return []string{"inspect", inputPath, "--json"}
+}
+
+func buildConvertArgs(inputPath, outputPath string) []string {
+	args := []string{"auto", inputPath}
+	if outputPath != "" {
+		args = append(args, "-o", outputPath)
+	}
+	args = append(args, "--json")
+	return args
+}
+
+func inputInfoFromPayload(path string, payload inspectPayload) InputInfo {
+	info := InputInfo{
+		Path:       path,
+		Name:       filepath.Base(path),
+		IsDir:      payload.Kind == "dir",
+		Rejected:   !payload.Supported,
+		Supported:  payload.Supported,
+		Confidence: payload.Confidence,
+		OutputKind: payload.OutputKind,
+		Archive:    payload.Archive,
+	}
+	if payload.Source != nil {
+		info.Source = *payload.Source
+	}
+	if payload.OutputExt != nil {
+		info.OutputExt = *payload.OutputExt
+	}
+	return info
+}
+
+func parseConvertPayload(stdout string) (convertPayload, error) {
+	var payload convertPayload
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		return convertPayload{}, err
+	}
+	return payload, nil
+}
+
+func chooseOutputPath(outputs []string, requested, inputPath string) string {
+	if len(outputs) > 0 {
+		return outputs[0]
+	}
+	if requested != "" {
+		return requested
+	}
+	if info, err := os.Stat(inputPath); err == nil && info.IsDir() {
+		return inputPath
+	}
+	return filepath.Dir(inputPath)
+}
+
+func errorCodeFromExit(exitCode int) string {
+	switch exitCode {
+	case 2:
+		return "usage"
+	case 3:
+		return "unsupported"
+	case 4:
+		return "not_found"
+	case 5:
+		return "parse_failed"
+	case 6:
+		return "conversion_failed"
+	default:
+		return "internal"
+	}
+}
+
+func runCapture(exe string, args []string) ([]byte, string, int, error) {
+	cmd := exec.Command(exe, args...)
+	hideConsoleWindow(cmd)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	exitCode := 0
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			exitCode = exitErr.ExitCode()
+		} else {
+			return nil, "", 0, err
+		}
+	}
+	return stdout.Bytes(), stderr.String(), exitCode, nil
+}
+
+var (
+	sidecarOnce sync.Once
+	sidecarPath string
+	sidecarErr  error
+)
+
+// ensureSidecar 把内嵌的 afterchat 二进制解压到用户缓存目录，按版本分目录，
+// 已存在且大小一致时跳过。
+func ensureSidecar() (string, error) {
+	sidecarOnce.Do(func() {
+		version := mygo.App.Version()
+		cache, err := mygo.App.Path(mygo.PathCache)
+		if err != nil {
+			sidecarErr = err
+			return
+		}
+		dir := filepath.Join(cache, "sidecars", version)
+		entries, err := sidecarFS.ReadDir("sidecars")
+		if err != nil {
+			sidecarErr = fmt.Errorf("读取内嵌 sidecar 失败：%w", err)
+			return
+		}
+
+		var name string
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasPrefix(entry.Name(), "afterchat") {
+				name = entry.Name()
+				break
+			}
+		}
+		if name == "" {
+			sidecarErr = fmt.Errorf("内嵌 sidecar 中没有 afterchat 二进制")
+			return
+		}
+
+		data, err := sidecarFS.ReadFile("sidecars/" + name)
+		if err != nil {
+			sidecarErr = fmt.Errorf("读取内嵌 sidecar %s 失败：%w", name, err)
+			return
+		}
+		target := filepath.Join(dir, name)
+		if st, err := os.Stat(target); err == nil && st.Size() == int64(len(data)) {
+			sidecarPath = target
+			return
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			sidecarErr = err
+			return
+		}
+		if err := os.WriteFile(target, data, 0o755); err != nil {
+			sidecarErr = fmt.Errorf("解压 sidecar %s 失败：%w", name, err)
+			return
+		}
+		sidecarPath = target
+	})
+	return sidecarPath, sidecarErr
+}
+
+// streamInto 把命令 stderr 逐行流式发给页面并收集到 buffer。
 func streamInto(wg *sync.WaitGroup, r io.Reader, buf *strings.Builder, lines *mygo.Channel[string]) {
 	defer wg.Done()
 	scanner := bufio.NewScanner(r)
@@ -392,7 +452,16 @@ func streamInto(wg *sync.WaitGroup, r io.Reader, buf *strings.Builder, lines *my
 	}
 }
 
-// ---- 输入输出路径逻辑（与 Tauri 版 main.rs 对齐）----
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+// ---- 启动参数 ----
 
 func parseLaunchConfig() LaunchConfig {
 	var config LaunchConfig
@@ -410,153 +479,4 @@ func parseLaunchConfig() LaunchConfig {
 		}
 	}
 	return config
-}
-
-func unpackDestination(inputPath, outputPath string) string {
-	if outputPath == "" {
-		base := filepath.Base(inputPath)
-		if ext := filepath.Ext(base); ext != "" {
-			base = strings.TrimSuffix(base, ext)
-		}
-		if base == "" {
-			base = "afterchat_extracted"
-		}
-		return filepath.Join(filepath.Dir(inputPath), base)
-	}
-	if strings.EqualFold(filepath.Ext(outputPath), ".zip") {
-		return filepath.Dir(outputPath)
-	}
-	return outputPath
-}
-
-func buildArgs(inputPath, outputPath string) []string {
-	args := []string{inputPath}
-	if outputPath != "" {
-		args = append(args, "-o", outputPath)
-	}
-	return args
-}
-
-func predictOutputPath(converter *converterKind, inputPath, outputPath string) string {
-	if outputPath != "" {
-		return outputPath
-	}
-	parent := filepath.Dir(inputPath)
-	if converter != nil {
-		switch *converter {
-		case converterCherry:
-			return filepath.Join(parent, "cherry-studio-export")
-		case converterClaude:
-			return filepath.Join(parent, "claude_markdowns")
-		case converterChatGPT:
-			return filepath.Join(parent, "chatgpt_markdowns")
-		case converterDeepSeek:
-			return filepath.Join(parent, "deepseek_markdowns")
-		}
-	}
-	if info, err := os.Stat(inputPath); err == nil && info.IsDir() {
-		return inputPath
-	}
-	return parent
-}
-
-func directoryContainsJSON(dir string) (bool, error) {
-	stack := []string{dir}
-	for len(stack) > 0 {
-		current := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		entries, err := os.ReadDir(current)
-		if err != nil {
-			return false, err
-		}
-		for _, entry := range entries {
-			path := filepath.Join(current, entry.Name())
-			if entry.IsDir() {
-				stack = append(stack, path)
-				continue
-			}
-			if strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-// ---- AfterChat ZIP（对应 afterchat-chatformat 的 is_afterchat_zip / unpack_zip）----
-
-// isAfterChatZip 报告 ZIP 是否为已符合 AfterChat 规范的归档包：
-// 含 Markdown 文件且无原始平台数据文件（json/db/sqlite）。
-func isAfterChatZip(zipPath string) bool {
-	archive, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return false
-	}
-	defer archive.Close()
-
-	hasMD := false
-	for _, entry := range archive.File {
-		name := strings.ToLower(entry.Name)
-		if strings.HasSuffix(name, ".md") {
-			hasMD = true
-		}
-		if strings.HasSuffix(name, ".json") ||
-			strings.HasSuffix(name, ".db") ||
-			strings.HasSuffix(name, ".sqlite") ||
-			strings.HasSuffix(name, ".sqlite3") {
-			return false
-		}
-	}
-	return hasMD
-}
-
-// unpackZip 把 AfterChat 规范 ZIP 解压提取到目标目录，返回写入的文件数。
-func unpackZip(zipPath, outputDir string) (int, error) {
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return 0, err
-	}
-	archive, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return 0, fmt.Errorf("failed to read zip %s: %w", zipPath, err)
-	}
-	defer archive.Close()
-
-	count := 0
-	for _, entry := range archive.File {
-		name := entry.Name
-		// 安全检查：防路径穿越
-		if strings.Contains(name, "..") || strings.HasPrefix(name, "/") || strings.HasPrefix(name, `\`) {
-			continue
-		}
-		target := filepath.Join(outputDir, filepath.FromSlash(name))
-		if entry.Mode().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return count, err
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return count, err
-		}
-		if err := extractEntry(entry, target); err != nil {
-			return count, fmt.Errorf("failed to create %s: %w", target, err)
-		}
-		count++
-	}
-	return count, nil
-}
-
-func extractEntry(entry *zip.File, target string) error {
-	src, err := entry.Open()
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	dst, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, entry.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	defer dst.Close()
-	_, err = io.Copy(dst, src)
-	return err
 }

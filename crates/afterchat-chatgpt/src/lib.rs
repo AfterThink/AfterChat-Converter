@@ -345,10 +345,10 @@ fn parse_conversations(text: &str, source: &str) -> Result<Vec<RawConversation>>
             return Ok(list);
         }
     }
-    if let Ok(single) = serde_json::from_str::<RawConversation>(text) {
-        if !single.mapping.is_empty() {
-            return Ok(vec![single]);
-        }
+    if let Ok(single) = serde_json::from_str::<RawConversation>(text)
+        && !single.mapping.is_empty()
+    {
+        return Ok(vec![single]);
     }
     bail!("failed to parse ChatGPT conversations from {source} (no mapping found)")
 }
@@ -410,23 +410,23 @@ fn to_conversation(raw: &RawConversation) -> Conversation {
 
 /// 从 `current_node` 开始沿 `parent` 向上回溯到根节点，翻转得到按时序排列的活跃分支。
 fn trace_active_path(raw: &RawConversation) -> Vec<String> {
-    if let Some(curr) = raw.current_node.as_deref() {
-        if raw.mapping.contains_key(curr) {
-            let mut path = Vec::new();
-            let mut visited = HashSet::new();
-            let mut node_id = Some(curr.to_string());
+    if let Some(curr) = raw.current_node.as_deref()
+        && raw.mapping.contains_key(curr)
+    {
+        let mut path = Vec::new();
+        let mut visited = HashSet::new();
+        let mut node_id = Some(curr.to_string());
 
-            while let Some(nid) = node_id {
-                if !visited.insert(nid.clone()) {
-                    break;
-                }
-                path.push(nid.clone());
-                node_id = raw.mapping.get(&nid).and_then(|node| node.parent.clone());
+        while let Some(nid) = node_id {
+            if !visited.insert(nid.clone()) {
+                break;
             }
-
-            path.reverse();
-            return path;
+            path.push(nid.clone());
+            node_id = raw.mapping.get(&nid).and_then(|node| node.parent.clone());
         }
+
+        path.reverse();
+        return path;
     }
 
     // 回退策略：若缺失 current_node，从根节点出发走每一步的最末子节点
@@ -434,7 +434,7 @@ fn trace_active_path(raw: &RawConversation) -> Vec<String> {
         let is_root = node
             .parent
             .as_ref()
-            .map_or(true, |p| !raw.mapping.contains_key(p));
+            .is_none_or(|p| !raw.mapping.contains_key(p));
         if is_root { Some(id.clone()) } else { None }
     });
 
@@ -538,16 +538,16 @@ fn process_active_path(
                     "thoughts" => {
                         if let Some(content) = &msg.content {
                             for thought in &content.thoughts {
-                                if let Some(t_content) = thought.content.as_deref().map(str::trim) {
-                                    if !t_content.is_empty() {
-                                        pending_thinking.push(t_content.to_string());
-                                        continue;
-                                    }
+                                if let Some(t_content) = thought.content.as_deref().map(str::trim)
+                                    && !t_content.is_empty()
+                                {
+                                    pending_thinking.push(t_content.to_string());
+                                    continue;
                                 }
-                                if let Some(summary) = thought.summary.as_deref().map(str::trim) {
-                                    if !summary.is_empty() {
-                                        pending_thinking.push(summary.to_string());
-                                    }
+                                if let Some(summary) = thought.summary.as_deref().map(str::trim)
+                                    && !summary.is_empty()
+                                {
+                                    pending_thinking.push(summary.to_string());
                                 }
                             }
                         }
@@ -558,10 +558,9 @@ fn process_active_path(
                             .as_ref()
                             .and_then(|c| c.content.as_deref())
                             .map(str::trim)
+                            && !recap.is_empty()
                         {
-                            if !recap.is_empty() {
-                                pending_thinking.push(recap.to_string());
-                            }
+                            pending_thinking.push(recap.to_string());
                         }
                     }
                     _ => {
@@ -589,10 +588,10 @@ fn extract_user_body(msg: &RawMessage) -> Vec<String> {
         return body;
     };
 
-    if let Some(text) = content.text.as_deref().map(str::trim) {
-        if !text.is_empty() {
-            body.push(text.to_string());
-        }
+    if let Some(text) = content.text.as_deref().map(str::trim)
+        && !text.is_empty()
+    {
+        body.push(text.to_string());
     }
 
     for part in &content.parts {
@@ -719,12 +718,12 @@ fn display_title(title: &str) -> String {
 fn resolve_target(input: &Path, output: Option<&Path>, zip_name: String) -> Result<PathBuf> {
     match output {
         Some(path) => {
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent).with_context(|| {
-                        format!("failed to create output directory {}", parent.display())
-                    })?;
-                }
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent).with_context(|| {
+                    format!("failed to create output directory {}", parent.display())
+                })?;
             }
             Ok(path.to_path_buf())
         }
@@ -737,4 +736,72 @@ fn resolve_target(input: &Path, output: Option<&Path>, zip_name: String) -> Resu
 
 fn is_zip(path: &Path) -> bool {
     extension(path).as_deref() == Some("zip")
+}
+
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        PLATFORM
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if let Some(reason) = entries
+                .iter()
+                .find_map(|entry| detect::filename_hint(entry, &["chatgpt", "openai"]))
+            {
+                return afterchat_source::Probe::likely(reason);
+            }
+            if entries.iter().any(|entry| detect::is_hex64_stem(entry)) {
+                return afterchat_source::Probe::likely("64-hex filename");
+            }
+            return afterchat_source::Probe::unknown();
+        }
+
+        let ext = detect::extension(input);
+        if ext == "zip"
+            && let Some(head) = detect::zip_entry_head(input, "conversations.json", 64 * 1024)
+            && head.contains("\"mapping\"")
+        {
+            return afterchat_source::Probe::definite("conversations.json contains mapping");
+        }
+        if (ext == "json" || ext.is_empty())
+            && let Some(shape) = detect::json_shape(input)
+            && shape.has("mapping")
+        {
+            return afterchat_source::Probe::definite("JSON contains ChatGPT mapping");
+        }
+        if let Some(reason) = detect::filename_hint(input, &["chatgpt", "openai"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        if detect::is_hex64_stem(input) {
+            return afterchat_source::Probe::likely("64-hex filename");
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, _input: &Path) -> afterchat_source::OutputKind {
+        afterchat_source::OutputKind::Directory
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            input: request.single_input()?.to_path_buf(),
+            output: request.output.clone(),
+            show_progress: request.show_progress,
+        })?;
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.conversations,
+            failed: summary.failed,
+            outputs: summary.output.into_iter().collect(),
+            warnings: Vec::new(),
+        })
+    }
 }

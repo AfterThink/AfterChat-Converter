@@ -6,7 +6,8 @@ use std::process::{Command, Output};
 use tempfile::tempdir;
 
 fn run_qwen(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_qwen"))
+    Command::new(env!("CARGO_BIN_EXE_afterchat"))
+        .arg("qwen")
         .args(args)
         .output()
         .expect("failed to run qwen binary")

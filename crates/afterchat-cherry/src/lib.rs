@@ -4,7 +4,7 @@ use chatformat::{
     Conversation, DirExport, ExportFailure, NameStyle, Role, UNKNOWN_MODEL, ZipExport,
     default_zip_name, time,
 };
-use clap::Parser;
+use log::{info, warn};
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
@@ -14,16 +14,24 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
-#[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
-struct Args {
-    /// Input Cherry backup file (JSON or ZIP)
-    #[arg(required = true)]
-    input_file: PathBuf,
+// ═══════════════════════════════════════════════════════════
+//  对外 API
+// ═══════════════════════════════════════════════════════════
 
-    /// Output directory, or an explicit `.zip` path
-    #[arg(short = 'o', long = "output")]
-    output: Option<PathBuf>,
+#[derive(Debug, Clone)]
+pub struct ConvertOptions {
+    /// Cherry 备份 JSON / ZIP
+    pub input: PathBuf,
+    /// 输出目录，或显式 `.zip` 路径
+    pub output: Option<PathBuf>,
+    pub show_progress: bool,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct RunSummary {
+    pub conversations: usize,
+    pub failed: usize,
+    pub outputs: Vec<PathBuf>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -391,11 +399,11 @@ fn is_zip_path(path: &Path) -> bool {
 fn resolve_zip_target(input: &Path, output: Option<&Path>, zip_name: String) -> Result<PathBuf> {
     match output {
         Some(path) => {
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent)
-                        .with_context(|| format!("创建输出目录失败 {}", parent.display()))?;
-                }
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("创建输出目录失败 {}", parent.display()))?;
             }
             Ok(path.to_path_buf())
         }
@@ -406,16 +414,15 @@ fn resolve_zip_target(input: &Path, output: Option<&Path>, zip_name: String) -> 
     }
 }
 
-fn main() -> Result<()> {
-    let args = Args::parse();
-    let input_path = args.input_file;
+pub fn run_conversion(options: ConvertOptions) -> Result<RunSummary> {
+    let input_path = options.input;
 
     if !input_path.exists() {
         bail!("找不到文件: {}", input_path.display());
     }
 
     if chatformat::is_afterchat_zip(&input_path) {
-        let out_dir = match args.output.as_deref() {
+        let out_dir = match options.output.as_deref() {
             Some(out) if !is_zip_path(out) => out.to_path_buf(),
             Some(out) => out.parent().unwrap_or(out).to_path_buf(),
             None => {
@@ -427,8 +434,12 @@ fn main() -> Result<()> {
             }
         };
         let count = chatformat::unpack_zip(&input_path, &out_dir)?;
-        println!("已解压提取 {} 个对话 → {}", count, out_dir.display());
-        return Ok(());
+        info!("已解压提取 {} 个对话 → {}", count, out_dir.display());
+        return Ok(RunSummary {
+            conversations: count,
+            failed: 0,
+            outputs: vec![out_dir],
+        });
     }
 
     let root = load_root(&input_path)?;
@@ -495,7 +506,7 @@ fn main() -> Result<()> {
         bail!("未找到任何对话主题 (topics)");
     }
 
-    println!("找到 {} 个对话主题，开始转换...", topics.len());
+    info!("找到 {} 个对话主题，开始转换...", topics.len());
 
     let ctx = RenderContext {
         assistants: &assistants_map,
@@ -519,7 +530,7 @@ fn main() -> Result<()> {
         }
     }
 
-    if let Some(out_dir) = args.output.as_deref().filter(|p| !is_zip_path(p)) {
+    if let Some(out_dir) = options.output.as_deref().filter(|p| !is_zip_path(p)) {
         chatformat::write_directory(&DirExport {
             platform: PLATFORM_ID,
             conversations: &conversations,
@@ -527,27 +538,31 @@ fn main() -> Result<()> {
             output: out_dir,
             source: Some(&input_path),
             name_style: NameStyle::Spec,
-            show_progress: false,
+            show_progress: options.show_progress,
         })?;
 
-        println!(
+        info!(
             "已导出 {} 个对话 → {}",
             conversations.len(),
             out_dir.display()
         );
         if !failures.is_empty() {
-            println!(
+            warn!(
                 "跳过 {} 个空主题（详见 export-failures.md）",
                 failures.len()
             );
         }
 
-        return Ok(());
+        return Ok(RunSummary {
+            conversations: conversations.len(),
+            failed: failures.len(),
+            outputs: vec![out_dir.to_path_buf()],
+        });
     }
 
     let target = resolve_zip_target(
         &input_path,
-        args.output.as_deref(),
+        options.output.as_deref(),
         default_zip_name(PLATFORM_ID),
     )?;
 
@@ -565,22 +580,91 @@ fn main() -> Result<()> {
         output: &target,
         source: Some(&input_path),
         name_style: NameStyle::Spec,
-        show_progress: false,
+        show_progress: options.show_progress,
     })?;
 
-    println!(
+    info!(
         "已导出 {} 个对话 → {}",
         conversations.len(),
         target.display()
     );
     if !failures.is_empty() {
-        println!(
+        warn!(
             "跳过 {} 个空主题（详见压缩包内 export-failures.md）",
             failures.len()
         );
     }
 
-    Ok(())
+    Ok(RunSummary {
+        conversations: conversations.len(),
+        failed: failures.len(),
+        outputs: vec![target],
+    })
+}
+
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        PLATFORM_ID
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if let Some(reason) = entries
+                .iter()
+                .find_map(|entry| detect::filename_hint(entry, &["cherry"]))
+            {
+                return afterchat_source::Probe::likely(reason);
+            }
+            return afterchat_source::Probe::unknown();
+        }
+
+        let ext = detect::extension(input);
+        if ext == "zip"
+            && let Some(names) = detect::zip_entry_names(input)
+            && names.iter().any(|name| {
+                let name = name.to_ascii_lowercase();
+                name == "data.json" || name.ends_with("/data.json")
+            })
+        {
+            return afterchat_source::Probe::definite("ZIP contains data.json");
+        }
+        if (ext == "json" || ext.is_empty())
+            && let Some(shape) = detect::json_shape(input)
+            && shape.has_any(&["localStorage", "indexedDB"])
+        {
+            return afterchat_source::Probe::definite("JSON contains Cherry backup fields");
+        }
+        if let Some(reason) = detect::filename_hint(input, &["cherry"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, _input: &Path) -> afterchat_source::OutputKind {
+        afterchat_source::OutputKind::Directory
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            input: request.single_input()?.to_path_buf(),
+            output: request.output.clone(),
+            show_progress: request.show_progress,
+        })?;
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.conversations,
+            failed: summary.failed,
+            outputs: summary.outputs,
+            warnings: Vec::new(),
+        })
+    }
 }
 
 #[cfg(test)]

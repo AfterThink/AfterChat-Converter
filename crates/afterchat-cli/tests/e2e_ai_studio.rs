@@ -22,7 +22,11 @@ fn converts_single_json_next_to_source() {
     let input = dir.path().join("sample.json");
     fs::write(&input, CONVERSATION).unwrap();
 
-    Command::cargo_bin("ai-studio")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["ai-studio"]);
+            cmd
+        })
         .unwrap()
         .arg(&input)
         .assert()
@@ -63,7 +67,11 @@ fn converts_directory_into_markdown_tree() {
     fs::write(input.join("ignore.txt"), "not json").unwrap();
 
     let out = dir.path().join("out");
-    Command::cargo_bin("ai-studio")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["ai-studio"]);
+            cmd
+        })
         .unwrap()
         .arg(&input)
         .arg("-o")

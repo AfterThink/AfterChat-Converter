@@ -1,4 +1,4 @@
-//! CLI 端到端：合成一份 DeepSeek 导出 ZIP，跑 `deepseek`，检查产出的 ZIP 结构与 Markdown 格式。
+//! CLI 端到端：合成一份 DeepSeek 导出 ZIP，跑 `afterchat deepseek`，检查产出的 ZIP 结构与 Markdown 格式。
 
 use std::fs;
 use std::io::{Read, Write};
@@ -83,7 +83,12 @@ fn cli_converts_fixture_into_zip() {
     let temp = TempDir::new().unwrap();
     let zip_path = build_fixture(&temp);
 
-    let mut cmd = Command::cargo_bin("deepseek").unwrap();
+    let mut cmd = Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["deepseek"]);
+            cmd
+        })
+        .unwrap();
     cmd.arg(&zip_path);
     cmd.assert().success();
 
@@ -151,7 +156,12 @@ fn cli_outputs_directory_when_specified() {
     let zip_path = build_fixture(&temp);
     let out_dir = temp.path().join("exported_markdown");
 
-    let mut cmd = Command::cargo_bin("deepseek").unwrap();
+    let mut cmd = Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["deepseek"]);
+            cmd
+        })
+        .unwrap();
     cmd.arg(&zip_path).arg("-o").arg(&out_dir);
     cmd.assert().success();
 
@@ -188,7 +198,12 @@ fn cli_converts_single_json_into_md() {
     }"#;
     fs::write(&json_path, json_content).unwrap();
 
-    let mut cmd = Command::cargo_bin("deepseek").unwrap();
+    let mut cmd = Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["deepseek"]);
+            cmd
+        })
+        .unwrap();
     cmd.arg(&json_path);
     cmd.assert().success();
 

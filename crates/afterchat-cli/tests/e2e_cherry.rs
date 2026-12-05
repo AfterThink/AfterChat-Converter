@@ -238,7 +238,8 @@ fn converts_zip_backup_by_extracting_data_json() {
     let output_zip = tmp.join("out.zip");
     create_zip_backup(&[("data.json", sample_cherry_export_json())], &input_zip);
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_zip.to_string_lossy().as_ref(),
             "-o",
@@ -267,7 +268,8 @@ fn converts_backup_into_directory() {
     let output_dir = tmp.join("vault");
     create_zip_backup(&[("data.json", sample_cherry_export_json())], &input_zip);
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_zip.to_string_lossy().as_ref(),
             "-o",
@@ -306,7 +308,8 @@ fn unpacks_afterchat_zip_directly() {
 
     let out_dir = tmp.join("unpacked");
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             afterchat_zip.to_string_lossy().as_ref(),
             "-o",
@@ -339,7 +342,8 @@ fn zip_data_json_is_found_in_nested_dir_despite_bom() {
         &input_zip,
     );
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_zip.to_string_lossy().as_ref(),
             "-o",
@@ -360,7 +364,8 @@ fn zip_without_data_json_fails_without_writing_output() {
     let output_dir = tmp.join("out");
     create_zip_backup(&[("readme.txt", "hello".to_string())], &input_zip);
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_zip.to_string_lossy().as_ref(),
             "-o",
@@ -381,7 +386,8 @@ fn explicit_zip_output_path_is_used() {
     let target = tmp.join("custom-name.zip");
     fs::write(&input_json, sample_cherry_export_json()).expect("write backup");
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_json.to_string_lossy().as_ref(),
             "-o",
@@ -403,7 +409,8 @@ fn markdown_matches_chatformat() {
     let output_zip = tmp.join("out.zip");
     fs::write(&input_json, format_sample_json()).expect("write backup");
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_json.to_string_lossy().as_ref(),
             "-o",
@@ -459,7 +466,8 @@ fn numeric_created_at_does_not_break_assistant_metadata() {
     let output_zip = tmp.join("out.zip");
     fs::write(&input_json, numeric_created_at_json()).expect("write backup");
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_json.to_string_lossy().as_ref(),
             "-o",
@@ -513,7 +521,8 @@ fn invalid_json_does_not_create_output_dir() {
     )
     .expect("write arbitrary json");
 
-    cargo_bin_cmd!("cherry")
+    cargo_bin_cmd!("afterchat")
+        .args(["cherry"])
         .args([
             input_json.to_string_lossy().as_ref(),
             "-o",

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/afterchat-chatformat",
+    "crates/afterchat-source",
     "crates/afterchat-ai-studio",
     "crates/afterchat-cherry",
     "crates/afterchat-qwen",
@@ -9,5 +10,6 @@ members = [
     "crates/afterchat-rikka",
     "crates/afterchat-chatgpt",
     "crates/afterchat-deepseek",
+    "crates/afterchat-cli",
     "gui/src-tauri",
 ]

@@ -369,9 +369,7 @@ async function handleDrop(paths) {
       failWith("errUnknown", "");
       return;
     }
-    const converter = selectConverter(input);
-
-    const outputPath = await resolveOutputPath(input, converter);
+    const outputPath = await resolveOutputPath(input);
     if (outputPath === null) {
       resetToReady();
       return;
@@ -383,7 +381,6 @@ async function handleDrop(paths) {
     const result = await mygo.call(
       "App.RunConversion",
       {
-        converter,
         inputPath: input.path,
         outputPath: outputPath || undefined,
       },
@@ -398,24 +395,22 @@ async function handleDrop(paths) {
       render();
       scheduleReset();
     } else {
-      const raw = [result.stderr, result.stdout].filter(Boolean).join("\n");
-      const parsed = /failed to parse|no mapping|invalid/i.test(raw);
-      failWith(parsed ? "errParse" : "errGeneric", raw || "Conversion failed.");
+      const raw = result.message || [result.stderr, result.stdout].filter(Boolean).join("\n");
+      failWith(errorKeyForCode(result.errorCode), raw || "Conversion failed.");
     }
   } catch (error) {
     failWith("errGeneric", normalizeErrorMessage(error));
   }
 }
 
-async function resolveOutputPath(input, converter) {
+async function resolveOutputPath(input) {
   if (state.importMode) return state.fixedOutputPath;
   if (state.outputBesideSource) return undefined;
 
   state.phase = "selecting";
   render();
 
-  const t = getT();
-  const isDirOutput = input.isDir || converterOutputsDirectory(converter);
+  const isDirOutput = input.isDir || input.outputKind === "directory";
 
   if (isDirOutput) {
     const picked = await mygo.call("App.ChooseDirectory", input.path);
@@ -427,26 +422,23 @@ async function resolveOutputPath(input, converter) {
 }
 
 function buildSuggestedPath(input) {
+  const ext = input.outputExt || ".md";
   const name = input.name;
   const dotIndex = name.lastIndexOf(".");
-  return dotIndex > 0 ? `${name.slice(0, dotIndex)}.md` : `${name}.md`;
+  return dotIndex > 0 ? `${name.slice(0, dotIndex)}${ext}` : `${name}${ext}`;
 }
 
-function converterOutputsDirectory(converter) {
-  return converter === null || converter === "cherry" || converter === "claude" || converter === "rikka" || converter === "chatgpt" || converter === "deepseek";
-}
-
-function selectConverter(input) {
-  const name = input.name.toLowerCase();
-  if (name.endsWith(".zip") && name.includes("cherry")) return "cherry";
-  if (name.includes("cherry")) return "cherry";
-  if (name.includes("qwen")) return "qwen";
-  if (name.includes("batch") || name.includes("claude")) return "claude";
-  if (name.includes("rikka")) return "rikka";
-  if (name.includes("ai-studio") || name.includes("aistudio") || name.includes("gemini")) return "ai-studio";
-  if (name.includes("chatgpt") || name.includes("openai") || /^[0-9a-f]{64}/i.test(name)) return "chatgpt";
-  if (name.includes("deepseek")) return "deepseek";
-  return null;
+function errorKeyForCode(code) {
+  switch (code) {
+    case "unsupported":
+      return "errUnknown";
+    case "not_found":
+      return "errMissing";
+    case "parse_failed":
+      return "errParse";
+    default:
+      return "errGeneric";
+  }
 }
 
 function loadOutputMode() {

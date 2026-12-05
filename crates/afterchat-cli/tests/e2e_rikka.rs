@@ -131,7 +131,8 @@ fn make_plain_backup(dir: &Path, conversations: &[DbConversation]) -> PathBuf {
 }
 
 fn run_rikka(input: &Path) {
-    let output = Command::new(env!("CARGO_BIN_EXE_rikka"))
+    let output = Command::new(env!("CARGO_BIN_EXE_afterchat"))
+        .arg("rikka")
         .arg(input)
         .output()
         .expect("run rikka");
@@ -385,7 +386,8 @@ fn converts_backup_into_directory() {
     );
 
     let out_dir = dir.path().join("vault");
-    let status = Command::new(env!("CARGO_BIN_EXE_rikka"))
+    let status = Command::new(env!("CARGO_BIN_EXE_afterchat"))
+        .arg("rikka")
         .arg(&backup)
         .arg("-o")
         .arg(&out_dir)
@@ -420,7 +422,8 @@ fn unpacks_afterchat_zip_directly() {
     }
 
     let out_dir = dir.path().join("unpacked");
-    let status = Command::new(env!("CARGO_BIN_EXE_rikka"))
+    let status = Command::new(env!("CARGO_BIN_EXE_afterchat"))
+        .arg("rikka")
         .arg(&afterchat_zip)
         .arg("-o")
         .arg(&out_dir)

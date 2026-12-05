@@ -1,4 +1,4 @@
-//! CLI 端到端：合成一份 ChatGPT 导出 ZIP，跑 `chatgpt`，检查产出的 ZIP 结构与 Markdown 格式。
+//! CLI 端到端：合成一份 ChatGPT 导出 ZIP，跑 `afterchat chatgpt`，检查产出的 ZIP 结构与 Markdown 格式。
 
 use std::fs;
 use std::io::Write;
@@ -117,7 +117,11 @@ fn converts_chatgpt_zip_into_directory() {
     let input = build_fixture(&dir);
     let out_dir = dir.path().join("vault");
 
-    Command::cargo_bin("chatgpt")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["chatgpt"]);
+            cmd
+        })
         .unwrap()
         .arg(&input)
         .arg("-o")
@@ -177,7 +181,11 @@ fn converts_chatgpt_zip_into_explicit_zip() {
     let input = build_fixture(&dir);
     let out_zip = dir.path().join("out").join("exported.zip");
 
-    Command::cargo_bin("chatgpt")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["chatgpt"]);
+            cmd
+        })
         .unwrap()
         .arg(&input)
         .arg("-o")
@@ -213,7 +221,11 @@ fn unpacks_afterchat_zip_directly() {
 
     let out_dir = dir.path().join("unpacked");
 
-    Command::cargo_bin("chatgpt")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["chatgpt"]);
+            cmd
+        })
         .unwrap()
         .arg(&afterchat_zip)
         .arg("-o")

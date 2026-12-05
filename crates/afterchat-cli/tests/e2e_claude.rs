@@ -1,4 +1,4 @@
-//! CLI 端到端：合成一份 Claude 导出 ZIP，跑 `claude`，检查产出的 ZIP 结构。
+//! CLI 端到端：合成一份 Claude 导出 ZIP，跑 `afterchat claude`，检查产出的 ZIP 结构。
 
 use std::fs;
 use std::io::Write;
@@ -48,7 +48,11 @@ fn converts_claude_zip_into_directory() {
     let input = build_fixture(&dir);
     let out_dir = dir.path().join("vault");
 
-    Command::cargo_bin("claude")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["claude"]);
+            cmd
+        })
         .unwrap()
         .arg(&input)
         .arg("-o")
@@ -98,7 +102,11 @@ fn converts_claude_zip_into_explicit_zip() {
     let input = build_fixture(&dir);
     let out_zip = dir.path().join("out").join("exported.zip");
 
-    Command::cargo_bin("claude")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["claude"]);
+            cmd
+        })
         .unwrap()
         .arg(&input)
         .arg("-o")
@@ -134,7 +142,11 @@ fn unpacks_afterchat_zip_directly() {
 
     let out_dir = dir.path().join("unpacked");
 
-    Command::cargo_bin("claude")
+    Command::cargo_bin("afterchat")
+        .map(|mut cmd| {
+            cmd.args(["claude"]);
+            cmd
+        })
         .unwrap()
         .arg(&afterchat_zip)
         .arg("-o")

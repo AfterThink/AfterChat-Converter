@@ -1,10 +1,8 @@
 package main
 
 import (
-	"archive/zip"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -33,178 +31,109 @@ func TestParseLaunchConfig(t *testing.T) {
 	}
 }
 
-func TestPredictOutputPath(t *testing.T) {
-	dir := t.TempDir()
-	input := filepath.Join(dir, "conversations.json")
-
-	if got := predictOutputPath(nil, input, ""); got != dir {
-		t.Errorf("nil converter: got %s, want %s", got, dir)
-	}
-
-	cherry := converterCherry
-	if got := predictOutputPath(&cherry, input, ""); got != filepath.Join(dir, "cherry-studio-export") {
-		t.Errorf("cherry: got %s", got)
-	}
-	claude := converterClaude
-	if got := predictOutputPath(&claude, input, ""); got != filepath.Join(dir, "claude_markdowns") {
-		t.Errorf("claude: got %s", got)
-	}
-	chatgpt := converterChatGPT
-	if got := predictOutputPath(&chatgpt, input, ""); got != filepath.Join(dir, "chatgpt_markdowns") {
-		t.Errorf("chatgpt: got %s", got)
-	}
-	deepseek := converterDeepSeek
-	if got := predictOutputPath(&deepseek, input, ""); got != filepath.Join(dir, "deepseek_markdowns") {
-		t.Errorf("deepseek: got %s", got)
-	}
-
-	// 显式输出路径优先
-	explicit := filepath.Join("D", "explicit.md")
-	if got := predictOutputPath(nil, input, explicit); got != explicit {
-		t.Errorf("explicit output: got %s", got)
-	}
-}
-
-func TestPredictOutputPathDirInput(t *testing.T) {
-	dir := t.TempDir()
-	if got := predictOutputPath(nil, dir, ""); got != dir {
-		t.Errorf("dir input: got %s, want %s", got, dir)
-	}
-}
-
-func TestUnpackDestination(t *testing.T) {
-	tests := []struct {
-		input string
-		out   string
-		want  string
-	}{
-		{filepath.Join("D", "a", "afterchat.zip"), "", filepath.Join("D", "a", "afterchat")},
-		{filepath.Join("D", "a", "afterchat.zip"), filepath.Join("D", "dest", "result.zip"), filepath.Join("D", "dest")},
-		{filepath.Join("D", "a", "afterchat.zip"), filepath.Join("D", "dest", "result"), filepath.Join("D", "dest", "result")},
-	}
-	for _, tt := range tests {
-		if got := unpackDestination(tt.input, tt.out); got != tt.want {
-			t.Errorf("unpackDestination(%s, %s): got %s, want %s", tt.input, tt.out, got, tt.want)
-		}
-	}
-}
-
 func TestBuildArgs(t *testing.T) {
-	got := buildArgs("D:/in.json", "D:/out.md")
-	want := []string{"D:/in.json", "-o", "D:/out.md"}
-	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if got := buildArgs("D:/in.json", ""); len(got) != 1 {
-		t.Errorf("no output: got %v", got)
-	}
-}
-
-func makeTestZip(t *testing.T, entries map[string]string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "test.zip")
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	w := zip.NewWriter(f)
-	for name, content := range entries {
-		fw, err := w.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fw.Write([]byte(content)); err != nil {
-			t.Fatal(err)
+	inspect := buildInspectArgs("D:/in.zip")
+	wantInspect := []string{"inspect", "D:/in.zip", "--json"}
+	for i := range wantInspect {
+		if inspect[i] != wantInspect[i] {
+			t.Fatalf("inspect args = %v, want %v", inspect, wantInspect)
 		}
 	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
 
-func TestIsAfterChatZip(t *testing.T) {
-	// 仅 Markdown：是 AfterChat 归档包
-	if !isAfterChatZip(makeTestZip(t, map[string]string{
-		"2024-01-01 chat.md": "hello",
-		"notes/2024.md":      "world",
-	})) {
-		t.Error("md-only zip should be an afterchat zip")
+	convert := buildConvertArgs("D:/in.zip", "D:/out")
+	wantConvert := []string{"auto", "D:/in.zip", "-o", "D:/out", "--json"}
+	for i := range wantConvert {
+		if convert[i] != wantConvert[i] {
+			t.Fatalf("convert args = %v, want %v", convert, wantConvert)
+		}
 	}
-	// 含原始平台 JSON：不是
-	if isAfterChatZip(makeTestZip(t, map[string]string{
-		"conversations.json": "[]",
-		"readme.md":          "",
-	})) {
-		t.Error("zip with raw json should not be an afterchat zip")
-	}
-	if isAfterChatZip(makeTestZip(t, map[string]string{
-		"conversations.db": "",
-	})) {
-		t.Error("zip with raw db should not be an afterchat zip")
-	}
-	// 非 zip 文件
-	if isAfterChatZip(filepath.Join(t.TempDir(), "missing.zip")) {
-		t.Error("missing file should not be an afterchat zip")
+
+	noOutput := buildConvertArgs("D:/in.zip", "")
+	if len(noOutput) != 3 || noOutput[0] != "auto" || noOutput[2] != "--json" {
+		t.Fatalf("no output args = %v", noOutput)
 	}
 }
 
-func TestUnpackZip(t *testing.T) {
-	source := makeTestZip(t, map[string]string{
-		"a.md":       "content-a",
-		"sub/b.md":   "content-b",
-		"../evil.md": "should-skip",
-		"sub/":       "",
+func TestInputInfoFromPayload(t *testing.T) {
+	source := "chatgpt"
+	ext := ".md"
+	info := inputInfoFromPayload(filepath.Join("dir", "export.zip"), inspectPayload{
+		Kind:       "file",
+		Supported:  true,
+		Source:     &source,
+		Confidence: "definite",
+		OutputKind: "file",
+		OutputExt:  &ext,
 	})
-	dest := filepath.Join(t.TempDir(), "out")
+	if info.Name != "export.zip" || info.Rejected || !info.Supported {
+		t.Fatalf("unexpected info: %+v", info)
+	}
+	if info.Source != "chatgpt" || info.OutputExt != ".md" || info.OutputKind != "file" {
+		t.Fatalf("unexpected mapping: %+v", info)
+	}
 
-	count, err := unpackZip(source, dest)
-	if err != nil {
-		t.Fatal(err)
+	rejected := inputInfoFromPayload("x.png", inspectPayload{Supported: false})
+	if !rejected.Rejected || rejected.Supported {
+		t.Fatalf("rejected mapping: %+v", rejected)
 	}
-	if count != 2 {
-		t.Errorf("count = %d, want 2", count)
-	}
-	if data, err := os.ReadFile(filepath.Join(dest, "a.md")); err != nil || string(data) != "content-a" {
-		t.Errorf("a.md: %q, %v", data, err)
-	}
-	if data, err := os.ReadFile(filepath.Join(dest, "sub", "b.md")); err != nil || string(data) != "content-b" {
-		t.Errorf("sub/b.md: %q, %v", data, err)
-	}
-	if _, err := os.Stat(filepath.Join(dest, "..", "evil.md")); err == nil {
-		t.Error("path traversal entry must be skipped")
+
+	archive := inputInfoFromPayload("export.zip", inspectPayload{
+		Supported: true,
+		Archive:   true,
+		Kind:      "file",
+	})
+	if !archive.Archive || archive.Source != "" {
+		t.Fatalf("archive mapping: %+v", archive)
 	}
 }
 
-func TestDirectoryContainsJSON(t *testing.T) {
+func TestParseConvertPayload(t *testing.T) {
+	success, err := parseConvertPayload(`{"ok":true,"source":"chatgpt","outputs":["a.zip"],"conversations":2}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !success.OK || success.Source != "chatgpt" || len(success.Outputs) != 1 {
+		t.Fatalf("success payload: %+v", success)
+	}
+
+	failure, err := parseConvertPayload(`{"ok":false,"code":"parse_failed","message":"bad input"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failure.OK || failure.Code != "parse_failed" || failure.Message != "bad input" {
+		t.Fatalf("failure payload: %+v", failure)
+	}
+
+	if _, err := parseConvertPayload("not json"); err == nil {
+		t.Fatal("invalid json should error")
+	}
+}
+
+func TestChooseOutputPath(t *testing.T) {
+	if got := chooseOutputPath([]string{"D:/out.zip"}, "D:/ignored", "D:/in.zip"); got != "D:/out.zip" {
+		t.Fatalf("outputs should win: %s", got)
+	}
+	if got := chooseOutputPath(nil, "D:/explicit", "D:/in.zip"); got != "D:/explicit" {
+		t.Fatalf("requested should be fallback: %s", got)
+	}
 	dir := t.TempDir()
-	if ok, _ := directoryContainsJSON(dir); ok {
-		t.Error("empty dir should have no json")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "data.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if !mustContains(t, dir) {
-		t.Error("dir with json should report true")
-	}
-	nested := filepath.Join(dir, "nested")
-	if err := os.Mkdir(nested, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(nested, "x.JSON"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if !mustContains(t, dir) {
-		t.Error("nested json (case-insensitive) should report true")
+	if got := chooseOutputPath(nil, "", dir); got != dir {
+		t.Fatalf("dir input fallback: %s", got)
 	}
 }
 
-func mustContains(t *testing.T, dir string) bool {
-	t.Helper()
-	got, err := directoryContainsJSON(dir)
-	if err != nil {
-		t.Fatal(err)
+func TestErrorCodeFromExit(t *testing.T) {
+	cases := map[int]string{
+		2: "usage",
+		3: "unsupported",
+		4: "not_found",
+		5: "parse_failed",
+		6: "conversion_failed",
+		9: "internal",
 	}
-	return got
+	for code, want := range cases {
+		if got := errorCodeFromExit(code); got != want {
+			t.Errorf("exit %d: got %s, want %s", code, got, want)
+		}
+	}
 }

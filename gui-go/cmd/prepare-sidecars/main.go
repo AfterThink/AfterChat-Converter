@@ -1,5 +1,5 @@
-// prepare-sidecars 编译 workspace 内 7 个 Rust 转换器 CLI，并复制到
-// gui-go/sidecars/ 供 go:embed 打进 mygo 应用。
+// prepare-sidecars 编译单 bin `afterchat`，并复制到 gui-go/sidecars/
+// 供 go:embed 打进 mygo 应用。
 //
 // 用法（在 gui-go/ 目录下）：
 //
@@ -18,15 +18,7 @@ import (
 	"time"
 )
 
-var binaries = []string{
-	"ai-studio",
-	"cherry",
-	"qwen",
-	"claude",
-	"rikka",
-	"chatgpt",
-	"deepseek",
-}
+var binaries = []string{"afterchat"}
 
 func main() {
 	debug := flag.Bool("debug", false, "使用 cargo debug 构建而非 release")
@@ -53,11 +45,11 @@ func main() {
 	}
 
 	start := time.Now()
-	args := []string{"build", "--bins"}
+	args := []string{"build", "--bin", "afterchat"}
 	if !*debug {
 		args = append(args, "--release") // debug 是 cargo 默认 profile，无需传参
 	}
-	fmt.Printf("cargo build --%s （workspace 二进制）...\n", profile)
+	fmt.Printf("cargo build --%s --bin afterchat ...\n", profile)
 	cargo := exec.Command("cargo", args...)
 	cargo.Dir = repoRoot
 	cargo.Stdout = os.Stdout
