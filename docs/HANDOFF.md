@@ -37,7 +37,7 @@
 - 统一版本号：`gui-go/mygo.json` 是唯一应用版本来源；`afterchat --version` 由 `crates/afterchat-cli/build.rs` 读取注入；页面通过 `App.Version` 运行时读取；CI 校验两者一致。
 - 0.4.2 发布流水线改为矩阵：Windows x64、macOS x64 / arm64、Linux x64 / arm64；每个 GUI / CLI 产物单独上传，Windows 另出 GUI-only 便携 zip。
 - 0.4.2 Release 实跑成功：CI 2m15s、release 8m14s，19 个独立产物已上传。
-- CI 扩展为 Windows / macOS / Linux 三平台矩阵；Go 缓存指向 `gui-go/go.sum`。
+- CI 扩展为五目标矩阵（Windows x64、macOS x64/arm64、Linux x64/arm64），加入 clippy；Go 缓存指向 `gui-go/go.sum`。
 - `prepare-sidecars` / `ensureSidecar` 改为内容比较，修复同尺寸版本不更新。
 
 ## 最近完成（0.4.1）
