@@ -91,6 +91,7 @@ go test ./...
 2. 版本一致性：`gui-go/mygo.json` ↔ `afterchat --version`（后者由 `crates/afterchat-cli/build.rs` 读取前者注入）
 3. Go：`gofmt -l`、`go vet`、`go test`
 4. `cargo test --workspace`
+5. `cargo clippy --workspace --all-targets -- -D warnings`
 
 > 版本号单一来源是 **`gui-go/mygo.json`**：安装包由 mygo 读取；`afterchat --version` 由 build script 读取；页面通过 `App.Version` 运行时读取。不要再在 HTML / Cargo 包版本里手写应用版本。
 >
