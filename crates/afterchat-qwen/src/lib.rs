@@ -599,6 +599,86 @@ fn first_string(value: Option<&Value>) -> Option<&str> {
     }
 }
 
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        PLATFORM_ID
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if let Some(reason) = entries
+                .iter()
+                .find_map(|entry| detect::filename_hint(entry, &["qwen"]))
+            {
+                return afterchat_source::Probe::likely(reason);
+            }
+            return afterchat_source::Probe::unknown();
+        }
+
+        let ext = detect::extension(input);
+        if (ext == "json" || ext.is_empty())
+            && let Some(shape) = detect::json_shape(input)
+        {
+            if shape.has("chat") {
+                return afterchat_source::Probe::definite("JSON contains Qwen chat field");
+            }
+            if shape.has("data") && shape.has_any(&["success", "request_id"]) {
+                return afterchat_source::Probe::likely("JSON looks like Qwen all-export wrapper");
+            }
+        }
+        if let Some(reason) = detect::filename_hint(input, &["qwen"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, input: &Path) -> afterchat_source::OutputKind {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            return afterchat_source::OutputKind::Directory;
+        }
+        if detect::extension(input) == "json"
+            && let Some(shape) = detect::json_shape(input)
+            && shape.has("data")
+            && shape.has_any(&["success", "request_id"])
+        {
+            return afterchat_source::OutputKind::File { ext: ".zip" };
+        }
+        afterchat_source::OutputKind::File { ext: ".md" }
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            inputs: request.inputs.clone(),
+            output: request.output.clone(),
+            show_progress: request.show_progress,
+        })?;
+        if summary.failed > 0 {
+            anyhow::bail!(
+                "failed to parse Qwen input(s): converted {}/{} input(s), {} failed",
+                summary.outputs.len(),
+                summary.inputs,
+                summary.failed
+            );
+        }
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.outputs.len(),
+            failed: summary.failed,
+            outputs: summary.outputs,
+            warnings: Vec::new(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

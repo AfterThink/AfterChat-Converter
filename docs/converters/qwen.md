@@ -12,7 +12,7 @@
 qwen <JSON>... [-o <PATH>] [--progress <BOOL>]
 ```
 
-支持作为独立命令行程序运行，亦支持在 Windows 环境下直接将文件拖拽至 `qwen.exe` 上执行。
+通过 `afterchat qwen <file...>` 运行；单 bin 后不再支持把文件直接拖到 `afterchat.exe` 上。
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |

@@ -24,10 +24,10 @@
 在项目根目录下执行：
 
 ```powershell
-cargo build --release -p afterchat-ai-studio
+cargo build --release --bin afterchat
 ```
 
-编译产物位于 `target/release/ai-studio.exe`。
+编译产物位于 `target/release/afterchat.exe`。
 
 ---
 
@@ -54,7 +54,7 @@ ai-studio --help
 
 ### 2. 拖拽使用 (Windows)
 
-直接将 `.json` 对话文件拖拽至 `ai-studio.exe` 图标上，程序将在源文件所在目录下生成同名 `.md` 文件。
+单 bin 后不再支持把文件直接拖到 `afterchat.exe` 上（没有子命令信息）；请使用 `afterchat ai-studio <file>`，或在快捷方式里把参数固定为 `ai-studio`。程序会在源文件所在目录下生成同名 `.md` 文件。
 
 ---
 

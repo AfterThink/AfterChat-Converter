@@ -8,7 +8,6 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  BUN_CONFIG_REGISTRY: https://registry.npmjs.org/
 
 jobs:
   test:
@@ -30,21 +29,15 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Check GUI version consistency
+      - name: Check version consistency
         shell: pwsh
         run: |
-          $pkg   = (Get-Content gui/package.json -Raw | ConvertFrom-Json).version
-          $tauri = (Get-Content gui/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).package.version
-          $crate = (Get-Content gui/src-tauri/Cargo.toml |
-                    Select-String -Pattern '^version\s*=\s*"([^"]+)"' |
-                    Select-Object -First 1).Matches.Groups[1].Value
-          $mygo  = (Get-Content gui-go/mygo.json -Raw | ConvertFrom-Json).version
-          Write-Host "package.json=$pkg  tauri.conf.json=$tauri  Cargo.toml=$crate  mygo.json=$mygo"
-          if ($pkg -ne $tauri -or $pkg -ne $crate) {
-            throw "GUI version mismatch: package.json=$pkg, tauri.conf.json=$tauri, Cargo.toml=$crate"
-          }
-          if ($pkg -ne $mygo) {
-            throw "GUI version mismatch: package.json=$pkg, gui-go/mygo.json=$mygo"
+          $version = (Get-Content gui-go/mygo.json -Raw | ConvertFrom-Json).version
+          $cli = (cargo run --quiet -p afterchat-cli --bin afterchat -- --version) -replace '^afterchat\s+', ''
+          $cli = $cli.Trim()
+          Write-Host "mygo.json=$version afterchat=$cli"
+          if ($version -ne $cli) {
+            throw "version mismatch: gui-go/mygo.json=$version, afterchat --version=$cli"
           }
 
       - name: Setup Go
@@ -67,12 +60,5 @@ jobs:
         working-directory: gui-go
         run: go test ./...
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Check GUI lockfile
-        working-directory: gui
-        run: bun install --frozen-lockfile
-
       - name: Test crates
-        run: cargo test --workspace --exclude afterchat-converter
+        run: cargo test --workspace

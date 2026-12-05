@@ -10,7 +10,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  BUN_CONFIG_REGISTRY: https://registry.npmjs.org/
 
 jobs:
   detect-version:
@@ -30,7 +29,7 @@ jobs:
         id: version
         shell: bash
         run: |
-          VERSION=$(grep '"version"' gui/package.json | head -1 | awk -F '"' '{print $4}')
+          VERSION=$(python3 -c "import json; print(json.load(open('gui-go/mygo.json'))['version'])")
           TAG="v$VERSION"
           git fetch --tags --force
           if git rev-parse "$TAG" >/dev/null 2>&1; then
@@ -53,8 +52,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: gui-go/go.mod
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -62,35 +63,40 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
 
-      - name: Install GUI dependencies
-        working-directory: gui
-        run: bun install --frozen-lockfile
+      - name: Prepare sidecar
+        working-directory: gui-go
+        run: go run ./cmd/prepare-sidecars
 
-      - name: Build Windows
-        working-directory: gui
-        run: bun x tauri build --bundles nsis --ci -v
+      - name: Build desktop app
+        working-directory: gui-go
+        run: go tool mygo build
 
       - name: Package artifacts (Windows)
         shell: pwsh
         run: |
           $version = "${{ needs.detect-version.outputs.version }}"
           $zipName = "afterchat-converter-$version-windows-x64"
+          $buildDir = "gui-go/build/windows-amd64"
           New-Item -ItemType Directory -Force dist | Out-Null
 
-          # Installer
-          Get-ChildItem target/release/bundle/nsis/*.exe -ErrorAction SilentlyContinue | ForEach-Object {
-            Copy-Item $_.FullName dist/
+          # NSIS installer
+          $installer = Get-ChildItem "$buildDir/*setup-$version-amd64.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $installer) {
+            throw "NSIS installer not found under $buildDir"
           }
+          Copy-Item $installer.FullName dist/
 
-          # Portable bundle
+          # Portable bundle: GUI exe + standalone CLI (sidecar 已内嵌，CLI 方便脚本使用)
           $portable = "dist/$zipName"
           New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item target/release/afterchat-converter.exe $portable/
-          foreach ($bin in @("ai-studio", "cherry", "qwen", "claude", "rikka", "chatgpt", "deepseek")) {
-            Copy-Item "target/release/$bin.exe" $portable/
-          }
+          Copy-Item "$buildDir/AfterChat Converter.exe" $portable/
+          Copy-Item target/release/afterchat.exe $portable/
           Compress-Archive -Path "$portable/*" -DestinationPath "dist/$zipName.zip" -Force
           Remove-Item -Recurse -Force $portable
+
+          # Standalone CLI artifact
+          Copy-Item target/release/afterchat.exe "dist/afterchat-$version-windows-x64.exe"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

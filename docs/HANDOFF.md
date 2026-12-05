@@ -2,18 +2,41 @@
 
 > 这份文档是当前开发上下文与待办的入口，随工作推进直接改写；历史版本通过 `git log -- docs/HANDOFF.md` 追溯。
 >
-> 最后更新：2026-12-05 · 版本 0.4.1 · 提交 `2071912`
+> 最后更新：2026-12-05 · 版本 0.4.1 · 分支 `feat/single-bin-cli` · 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成（待合并回 master）
 
 ## 当前状态
 
-- 桌面端现行实现是 **`gui-go/`**：mygo（Go）外壳 + 内嵌 Web 前端 + 7 个 Rust 转换器 CLI（sidecar）。
-- `gui/`（Tauri 1.6）是遗留实现，功能已由 `gui-go` 覆盖，**计划移除**（见 TODO）。
+- 桌面端现行实现是 **`gui-go/`**：mygo（Go）外壳 + 内嵌 Web 前端 + 单个 Rust CLI `afterchat`（sidecar）。
+- 遗留 `gui/`（Tauri 1.6）已删除，仓库只保留 `gui-go/` 桌面端。
 - 0.4.1 已在本地 `master` 提交（未 push）。失败态 UI 已封版，无已知阻塞 bug。
-- 7 个转换器 CLI：`ai-studio`、`cherry`、`qwen`、`claude`、`rikka`、`chatgpt`、`deepseek`。
+- **单 bin 迁移已完成**：7 个平台 crate 变成纯 lib，实现 `afterchat_source::Source`；唯一二进制 `afterchat` 支持 `auto` / `<source>` / `inspect` / `unpack` / `list`、`--json`、退出码。
+- `gui-go` 只调用 `afterchat inspect/auto --json`，Go 侧的后缀白名单、文件名预判、AfterChat 解包、输出路径猜测全部删除。
+- Rust 全 workspace 108 passed；`gui-go` 的 `go test ./...` 与 e2e 拖放脚本均通过。
+- 单 bin release：GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB。
+- 契约见 `docs/CLI.md`；分支 `feat/single-bin-cli` 已提交单 bin、发布流水线与移除 Tauri，版本统一待提交，最后合并回 `master`。
+
+## 单 bin 迁移（已完成）
+
+- [x] `docs/CLI.md`：命令面、JSON schema、退出码、`auto` 路由、probe 规则、确定性约定。
+- [x] `afterchat-source`：`Source` trait、`Probe` / `Confidence` / `OutputKind`、`ConvertRequest` / `ConvertReport`、廉价探测工具。
+- [x] 7 个平台 crate 实现 `Source`（`probe` / `output_kind` / `convert`），删除各自 `[[bin]]` / `main.rs` / 旧 `integration_cli.rs`。
+- [x] `afterchat-cli`：`inspect` / `auto` / `<source>` / `unpack` / `list`、`--json`、退出码、进程内调度。
+- [x] e2e 冻结：7 套旧用例 1:1 迁移（38 个）+ 15 个契约用例，断言不再改动。
+- [x] `gui-go`：只调用 `afterchat inspect/auto --json`；删除 Go 侧白名单 / 预判 / 解包 / 输出路径预测。
+- [x] `prepare-sidecars` 只编译并复制 `afterchat`；GUI e2e 成功 / 失败路径均通过。
+- [x] review 后提交到 `feat/single-bin-cli`（`96d7b5e` / `19c18cd`）。
+- [ ] 合并回 `master`（大合并）。
+
+## 最近完成（单 bin / 发布流水线 / 移除 Tauri / 统一版本）
+
+- `release.yml` 已从 Tauri 切到 `gui-go` / mygo：`prepare-sidecars` → `go tool mygo build` → 安装器 + 便携包 + 独立 CLI（`0556fbe`）。
+- 发布版本来源改为 `gui-go/mygo.json`；产物实测 GUI exe 16.0 MB、安装器 5.3 MB、CLI 6.1 MB。
+- 移除遗留 Tauri GUI：删除 `gui/` 与 `gui/src-tauri` workspace member；CI 去掉 Bun / Tauri 版本检查；docs 只保留历史对比，不再有 Tauri 构建指引。
+- 统一版本号：`gui-go/mygo.json` 是唯一应用版本来源；`afterchat --version` 由 `crates/afterchat-cli/build.rs` 读取注入；页面通过 `App.Version` 运行时读取；CI 校验两者一致。
 
 ## 最近完成（0.4.1）
 
-- `InspectInput` 后缀白名单：`zip` / `json` / 无后缀 / 目录；其余直接标记 `rejected`，零 CLI spawn。
+- `InspectInput` 后缀白名单（0.4.1 引入；单 bin 迁移后已改由 `afterchat inspect` 判定）。
 - sidecar spawn 加 `HideWindow + CREATE_NO_WINDOW`，不再弹控制台黑框。
 - 失败文案四档映射：不识别 / 文件丢失 / 解析失败 / 兜底。
 - 处理中只显示 spinner；原始日志收进可展开详情。
@@ -29,26 +52,27 @@
 ```
 gui-go/
 ├── main.go              # mygo 窗口：360×400 无边框透明
-├── app.go               # App 服务：InspectInput / RunConversion / 对话框 / Reveal
+├── app.go               # App 服务：inspect/auto --json + 对话框 / Reveal
 ├── dwm_windows.go       # Win11 圆角与边框色（Win10 no-op）
 ├── spawn_windows.go     # CREATE_NO_WINDOW
 ├── automation_e2e.go    # e2e 标签：automation 插件 + 内嵌 web
-├── cmd/prepare-sidecars # 编译 Rust CLI 到 sidecars/
+├── cmd/prepare-sidecars # 编译单 bin afterchat 到 sidecars/
 ├── web/                 # index.html / main.js / styles.css
-└── sidecars/            # 7 个转换器二进制（go:embed 携带）
+└── sidecars/            # afterchat 二进制（go:embed 携带）
 
 crates/afterchat-chatformat    # 输出契约公共库
-crates/afterchat-<platform>    # 各平台解析器 + CLI
-gui/                           # 遗留 Tauri 桌面端（待移除）
+crates/afterchat-source        # 输入契约：Source trait + 探测工具
+crates/afterchat-<platform>    # 7 个平台解析器（纯 lib）
+crates/afterchat-cli           # bin afterchat：CLI / JSON / 解包
 ```
 
 交互主链路：
 
-1. 拖放 / 选择输入 → `App.InspectInput`（白名单校验）。
-2. 文件名预判转换器（`selectConverter`）；无法判定时 `RunConversion` 依次试全部 7 个。
-3. AfterChat 规范 ZIP 直接解包；其余拉起对应 sidecar（输入路径 + 可选 `-o`）。
-4. stdout/stderr 逐行通过 `Channel[string]` 回传；结束后展示成功 / 失败。
-5. 成功态展示「在文件管理器中显示」，4s 后或下一次拖放自动回落。
+1. 拖放 / 选择输入 → `App.InspectInput` 调 `afterchat inspect --json`。
+2. 前端按 `outputKind` 弹目录 / 单文件对话框，不再做文件名预判。
+3. `App.RunConversion` 调 `afterchat auto --json`；CLI 内部完成来源判定、回退、AfterChat ZIP 解包。
+4. stderr 逐行通过 `Channel[string]` 回传；stdout 只解析一个 JSON。
+5. 成功态展示 `outputs[0]`，4s 后或下一次拖放自动回落；失败按 JSON `code` 映射四档文案。
 
 ## 技术备忘（mygo / WebView2）
 
@@ -77,12 +101,7 @@ go build -tags e2e -o build/app-e2e.exe .
 
 > 优先级由用户制定；下面暂按「待定」排列。完成后移入「最近完成」或直接删除。
 
-| 优先级 | 事项 | 目标 / 验收 | 备注 |
-| :--- | :--- | :--- | :--- |
-| 待定 | **合并单 bin** | 7 个 CLI（约 20 MB）合并为 clap 子命令单 bin（约 4–5 MB），exe 30 MB → 约 15 MB；`chatgpt` / `deepseek` 等子命令保持可用 | 需改 Rust workspace 与 `gui-go` 调用协议；短期可先只改 Go 侧：embed 时 zstd 压缩 sidecar |
-| 待定 | **发布流水线二期** | `release.yml` 从 Tauri 切到 `gui-go` / mygo；产出安装包 + 绿色包 + `v<version>` tag / GitHub Release | 与「移除 Tauri」「合并单 bin」联动，顺序需一起排 |
-| 待定 | **移除 Tauri GUI** | 删除 `gui/`、根 `Cargo.toml` 的 `gui/src-tauri` member、CI 里的 Bun / Tauri 版本检查、README 与 docs 的 Tauri 构建指引 | 先确认没有外部用户仍依赖 Tauri 版；`docs/GUI.md` 已切到 mygo 版 |
-| 待定 | **统一版本号位置** | 单一事实来源（建议根 `VERSION` 或 `gui-go/mygo.json`），构建、CI、页面展示、安装包全部读取它 | 当前人工维护 6 处：`gui-go/mygo.json`、`gui-go/web/index.html`、`gui/package.json`、`gui/src-tauri/{Cargo.toml,tauri.conf.json}`、`gui/src/index.html`；CI 只校验其中 4 处 |
+当前没有未完成的计划项。剩余动作是把 `feat/single-bin-cli` 合并回 `master`，再按实际使用反馈开新 TODO。
 
 已确认**不进 TODO**：成功态 4s 自动回落、拖拽悬停高亮（DOM 模拟够用）。
 
@@ -90,10 +109,10 @@ go build -tags e2e -o build/app-e2e.exe .
 
 ```powershell
 cd D:\Projects\Mutsumi\AfterThink\Converts\AfterChat-Converter\gui-go
-git status --short          # 文档整理可能还有未提交 diff
-git log --oneline -3        # 2071912 = 0.4.1 代码提交
+git status --short          # 统一版本的改动待提交
+git log --oneline -4        # 单 bin / 发布流水线 / 移除 Tauri 已提交；当前在 feat/single-bin-cli
 Get-Process | ? { $_.Name -like "*AfterChat*" } | Stop-Process -Force
 go build -tags e2e -o build/app-e2e.exe .
 ```
 
-先从 TODO 里挑一项，确认优先级后再动手。
+分支已清空 TODO，下一步是与 `master` 做大合并。

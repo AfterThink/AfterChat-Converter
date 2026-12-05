@@ -58,7 +58,7 @@
 
 ```powershell
 # 编译二进制
-cargo build --release -p afterchat-claude
+cargo build --release --bin afterchat
 
 # 运行转换
 claude data-2026-03-17-12-33-08-batch-0000.zip
@@ -71,5 +71,5 @@ claude exported-dir/ -o out\result.zip
 ## 模块实现
 
 - `src/lib.rs`：负责输入定位（`find_conversations_json`）、数据映射至 `Conversation`/`Message` 及主转换流调度；
-- `src/main.rs`：基于 `clap` 的 CLI 命令入口；
+- `src/lib.rs`：实现 `afterchat_source::Source`，CLI 入口统一在 `afterchat-cli`；
 - 文本渲染、非法字符清理与 ZIP 打包统一委托公共库 `afterchat-chatformat` 处理。

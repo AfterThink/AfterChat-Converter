@@ -44,24 +44,31 @@
 
 ### 1. 桌面端应用（推荐）
 
-1. **打开软件**：启动 `afterchat-converter`；
+1. **打开软件**：启动 **AfterChat Converter**；
 2. **直接拖入**：将任意支持的备份文件（ZIP / JSON）拖拽到软件窗口中；
 3. **极速解析**：软件会自动根据文件特征**智能识别所属平台**并完成转换；
 4. **获取结果**：转换完成后，生成的标准 Markdown 归档包默认保存在源文件同级目录下。可在窗口底部勾选「输出到自定义目录」更改输出路径。
 
 ### 2. 命令行工具（CLI / 高级自动化）
 
-程序包内内置了 7 个针对各来源的独立可执行工具，方便脚本自动化或批量接入知识库（如 Obsidian）：
+程序包内只内置一个 `afterchat` 可执行文件，用子命令选择来源，方便脚本自动化或批量接入知识库（如 Obsidian）：
 
 ```powershell
-# 基础转换（默认在源文件同级目录生成归档）
-chatgpt   chatgpt-export.zip         # 转换 ChatGPT 官方导出包
-claude    data-export.zip            # 转换 Claude 官方导出包
-deepseek  deepseek-export.zip        # 转换 DeepSeek 官方导出包
-cherry    cherry-backup.zip          # 转换 Cherry Studio 客户端备份
-rikka     RikkaHub-backup.zip        # 转换 RikkaHub 客户端备份
-qwen      qwen-all.json              # 转换 Qwen 导出的 JSON
-ai-studio prompt.json                # 转换 Google AI Studio 导出文件
+# 自动识别来源
+afterchat auto chatgpt-export.zip
+
+# 或显式指定来源
+afterchat chatgpt   chatgpt-export.zip
+afterchat claude    data-export.zip
+afterchat deepseek  deepseek-export.zip
+afterchat cherry    cherry-backup.zip
+afterchat rikka     RikkaHub-backup.zip
+afterchat qwen      qwen-all.json
+afterchat ai-studio prompt.json
+
+# 只看探测结果 / 解包 AfterChat 归档
+afterchat inspect chatgpt-export.zip --json
+afterchat unpack afterchat-export.zip -o ./out
 ```
 
 ## 源码构建
@@ -69,8 +76,8 @@ ai-studio prompt.json                # 转换 Google AI Studio 导出文件
 如需自行编译，需要安装 Rust (stable) 与 Go 1.27+：
 
 ```powershell
-# 编译命令行转换工具
-cargo build --release
+# 编译命令行工具（单 bin `afterchat`）
+cargo build --release --bin afterchat
 
 # 编译桌面图形应用（前端与 sidecar 会内嵌进单个 exe）
 cd gui-go

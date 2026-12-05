@@ -44,24 +44,31 @@ Get pre-built binaries directly from the [Releases page](https://github.com/Afte
 
 ### 1. Desktop Application (Recommended)
 
-1. **Launch**: Open `afterchat-converter`;
+1. **Launch**: Open **AfterChat Converter**;
 2. **Drag & Drop**: Drag any supported backup file (ZIP / JSON) into the application window;
 3. **Auto-Detect**: The application automatically identifies the platform based on file characteristics and converts it instantly;
 4. **Get Markdown**: Converted Markdown archives are saved next to the original file by default. Check "Output to custom directory" at the bottom to choose an alternative folder.
 
 ### 2. Command-Line Tools (CLI / Advanced Automation)
 
-The package includes 7 standalone CLI executables for each source, perfect for scripts and automated ingestion into knowledge bases (e.g., Obsidian):
+The package includes a single `afterchat` executable with source subcommands, perfect for scripts and automated ingestion into knowledge bases (e.g., Obsidian):
 
 ```powershell
-# Basic conversion (creates an archive next to source files by default)
-chatgpt   chatgpt-export.zip         # Convert ChatGPT official export
-claude    data-export.zip            # Convert Claude official export
-deepseek  deepseek-export.zip        # Convert DeepSeek official export
-cherry    cherry-backup.zip          # Convert Cherry Studio client backup
-rikka     RikkaHub-backup.zip        # Convert RikkaHub client backup
-qwen      qwen-all.json              # Convert Qwen exported JSON
-ai-studio prompt.json                # Convert Google AI Studio export file
+# Auto-detect the source
+afterchat auto chatgpt-export.zip
+
+# Or select a source explicitly
+afterchat chatgpt   chatgpt-export.zip
+afterchat claude    data-export.zip
+afterchat deepseek  deepseek-export.zip
+afterchat cherry    cherry-backup.zip
+afterchat rikka     RikkaHub-backup.zip
+afterchat qwen      qwen-all.json
+afterchat ai-studio prompt.json
+
+# Inspect without converting / unpack an AfterChat archive
+afterchat inspect chatgpt-export.zip --json
+afterchat unpack afterchat-export.zip -o ./out
 ```
 
 ## Building from Source
@@ -69,8 +76,8 @@ ai-studio prompt.json                # Convert Google AI Studio export file
 Prerequisites: Rust (stable) and Go 1.27+.
 
 ```powershell
-# Build CLI converter binaries
-cargo build --release
+# Build the single CLI binary
+cargo build --release --bin afterchat
 
 # Build the desktop app (frontend and sidecar binaries are embedded)
 cd gui-go

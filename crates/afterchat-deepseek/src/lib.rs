@@ -126,12 +126,12 @@ pub fn run_conversion(options: ConvertOptions) -> Result<RunSummary> {
                 .join(filename)
         };
 
-        if let Some(parent) = target.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).with_context(|| {
-                    format!("failed to create output directory {}", parent.display())
-                })?;
-            }
+        if let Some(parent) = target.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).with_context(|| {
+                format!("failed to create output directory {}", parent.display())
+            })?;
         }
 
         fs::write(&target, conversation.render())
@@ -391,13 +391,12 @@ fn parse_sessions(text: &str, source: &str) -> Result<Vec<RawSession>> {
     }
 
     // 2. 数组（多个会话对象）
-    if let Ok(list) = serde_json::from_str::<Vec<RawSession>>(text) {
-        if list
+    if let Ok(list) = serde_json::from_str::<Vec<RawSession>>(text)
+        && list
             .iter()
             .any(|s| s.current_message_id.is_some() || !s.messages.is_empty())
-        {
-            return Ok(list);
-        }
+    {
+        return Ok(list);
     }
 
     bail!("failed to parse DeepSeek session from {source} (no matching structure)")
@@ -467,23 +466,23 @@ fn trace_active_path(raw: &RawSession) -> Vec<i64> {
         .filter_map(|m| m.id.map(|id| (id, m)))
         .collect();
 
-    if let Some(curr) = raw.current_message_id {
-        if msg_map.contains_key(&curr) {
-            let mut path = Vec::new();
-            let mut visited = HashSet::new();
-            let mut node_id = Some(curr);
+    if let Some(curr) = raw.current_message_id
+        && msg_map.contains_key(&curr)
+    {
+        let mut path = Vec::new();
+        let mut visited = HashSet::new();
+        let mut node_id = Some(curr);
 
-            while let Some(nid) = node_id {
-                if !visited.insert(nid) {
-                    break;
-                }
-                path.push(nid);
-                node_id = msg_map.get(&nid).and_then(|node| node.parent_id);
+        while let Some(nid) = node_id {
+            if !visited.insert(nid) {
+                break;
             }
-
-            path.reverse();
-            return path;
+            path.push(nid);
+            node_id = msg_map.get(&nid).and_then(|node| node.parent_id);
         }
+
+        path.reverse();
+        return path;
     }
 
     // 回退策略：按 messages 顺序提取有效 id
@@ -615,12 +614,12 @@ fn display_title(title: &str) -> String {
 fn resolve_target(input: &Path, output: Option<&Path>, zip_name: String) -> Result<PathBuf> {
     match output {
         Some(path) => {
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent).with_context(|| {
-                        format!("failed to create output directory {}", parent.display())
-                    })?;
-                }
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent).with_context(|| {
+                    format!("failed to create output directory {}", parent.display())
+                })?;
             }
             Ok(path.to_path_buf())
         }
@@ -633,6 +632,71 @@ fn resolve_target(input: &Path, output: Option<&Path>, zip_name: String) -> Resu
 
 fn is_zip(path: &Path) -> bool {
     extension(path).as_deref() == Some("zip")
+}
+
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        PLATFORM
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if let Some(reason) = entries
+                .iter()
+                .find_map(|entry| detect::filename_hint(entry, &["deepseek"]))
+            {
+                return afterchat_source::Probe::likely(reason);
+            }
+            return afterchat_source::Probe::unknown();
+        }
+
+        let ext = detect::extension(input);
+        if ext == "zip"
+            && let Some(names) = detect::zip_entry_names(input)
+            && names.iter().any(|name| {
+                let name = name.to_ascii_lowercase();
+                name.starts_with("chat_sessions/") && name.ends_with(".json")
+            })
+        {
+            return afterchat_source::Probe::definite("ZIP contains chat_sessions/*.json");
+        }
+        if (ext == "json" || ext.is_empty())
+            && let Some(shape) = detect::json_shape(input)
+            && shape.has_any(&["current_message_id", "inserted_at"])
+        {
+            return afterchat_source::Probe::definite("JSON contains DeepSeek session fields");
+        }
+        if let Some(reason) = detect::filename_hint(input, &["deepseek"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, _input: &Path) -> afterchat_source::OutputKind {
+        afterchat_source::OutputKind::Directory
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            input: request.single_input()?.to_path_buf(),
+            output: request.output.clone(),
+            show_progress: request.show_progress,
+        })?;
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.conversations,
+            failed: summary.failed,
+            outputs: summary.output.into_iter().collect(),
+            warnings: Vec::new(),
+        })
+    }
 }
 
 #[cfg(test)]

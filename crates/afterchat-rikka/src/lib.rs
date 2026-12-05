@@ -404,7 +404,7 @@ impl SettingsIndex {
     }
 }
 
-fn first_non_empty<'a>(candidates: [Option<&'a str>; 3]) -> Option<&'a str> {
+fn first_non_empty(candidates: [Option<&str>; 3]) -> Option<&str> {
     candidates
         .into_iter()
         .flatten()
@@ -611,7 +611,7 @@ fn render_conversation(conversation: &Conversation, settings: &SettingsIndex) ->
 
     let assistant = settings.assistants.get(&conversation.assistant_id);
     let assistant_name =
-        non_empty(&assistant.map(|a| a.name.as_str()).unwrap_or_default()).unwrap_or("Assistant");
+        non_empty(assistant.map(|a| a.name.as_str()).unwrap_or_default()).unwrap_or("Assistant");
     let system_prompt = effective_system_prompt(conversation, assistant);
     let model = resolve_model(conversation, settings);
 
@@ -776,11 +776,11 @@ fn is_zip_output(path: &Path) -> bool {
 fn resolve_zip_target(input: &Path, output: Option<&Path>, zip_name: String) -> Result<PathBuf> {
     match output {
         Some(path) => {
-            if let Some(parent) = path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent)
-                        .with_context(|| format!("创建输出目录失败 {}", parent.display()))?;
-                }
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("创建输出目录失败 {}", parent.display()))?;
             }
             Ok(path.to_path_buf())
         }
@@ -797,6 +797,73 @@ fn resolve_zip_target(input: &Path, output: Option<&Path>, zip_name: String) -> 
 // ═══════════════════════════════════════════════════════════
 //  测试
 // ═══════════════════════════════════════════════════════════
+
+pub struct Converter;
+
+impl afterchat_source::Source for Converter {
+    fn name(&self) -> &'static str {
+        PLATFORM_ID
+    }
+
+    fn probe(&self, input: &Path) -> afterchat_source::Probe {
+        use afterchat_source::detect;
+
+        if input.is_dir() {
+            let entries = detect::walk_entries(input, 3, 500);
+            if entries.iter().any(|entry| {
+                let ext = detect::extension(entry);
+                ext == "db" || ext == "sqlite"
+            }) {
+                return afterchat_source::Probe::definite("SQLite file in directory");
+            }
+            if let Some(reason) = entries
+                .iter()
+                .find_map(|entry| detect::filename_hint(entry, &["rikka"]))
+            {
+                return afterchat_source::Probe::likely(reason);
+            }
+            return afterchat_source::Probe::unknown();
+        }
+
+        if detect::has_sqlite_header(input) {
+            return afterchat_source::Probe::definite("SQLite database header");
+        }
+        let ext = detect::extension(input);
+        if ext == "zip"
+            && let Some(names) = detect::zip_entry_names(input)
+            && names.iter().any(|name| {
+                let name = name.to_ascii_lowercase();
+                name.ends_with(".db") || name.ends_with(".sqlite")
+            })
+        {
+            return afterchat_source::Probe::definite("ZIP contains SQLite database");
+        }
+        if let Some(reason) = detect::filename_hint(input, &["rikka"]) {
+            return afterchat_source::Probe::likely(reason);
+        }
+        afterchat_source::Probe::unknown()
+    }
+
+    fn output_kind(&self, _input: &Path) -> afterchat_source::OutputKind {
+        afterchat_source::OutputKind::Directory
+    }
+
+    fn convert(
+        &self,
+        request: &afterchat_source::ConvertRequest,
+    ) -> anyhow::Result<afterchat_source::ConvertReport> {
+        let summary = run_conversion(ConvertOptions {
+            input: request.single_input()?.to_path_buf(),
+            output: request.output.clone(),
+        })?;
+        Ok(afterchat_source::ConvertReport {
+            conversations: summary.exported,
+            failed: summary.skipped,
+            outputs: vec![summary.output],
+            warnings: Vec::new(),
+        })
+    }
+}
 
 #[cfg(test)]
 mod tests {

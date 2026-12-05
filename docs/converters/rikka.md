@@ -194,13 +194,13 @@ effective = if (assistant.allowConversationSystemPrompt && custom_system_prompt 
 
 ```powershell
 # 编译二进制
-cargo build --release -p afterchat-rikka
+cargo build --release --bin afterchat
 
 # 运行转换
 rikka <INPUT> [-o <PATH>]
 ```
 
-支持直接将 `.zip` 或 `.db` 文件拖拽至 `rikka.exe` 图标上运行。
+单 bin 后请使用 `afterchat rikka <file>`（或快捷方式固定 `rikka` 子命令），不再支持直接把文件拖到 `afterchat.exe` 上。
 
 | 参数 | 必填 | 说明 |
 |---|---|---|
