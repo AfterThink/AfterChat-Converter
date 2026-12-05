@@ -10,3 +10,4 @@ dist/
 
 # 本地临时调试与转换测试目录
 /tmp/
+testdata/

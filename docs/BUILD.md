@@ -1,24 +1,28 @@
 # 构建与开发指南
 
-本仓库采用 **Cargo Workspace Monorepo** 结构：各转换器（`crates/*`）与 Tauri 桌面端（`gui/`）统一组织在同一代码库中。构建桌面端时会自动编译各转换器并作为 Sidecar 二进制一同打包。
+本仓库是 **Cargo Workspace Monorepo**：`crates/*` 是各平台转换器与公共库，`gui-go/` 是现行桌面端（mygo + Go），`gui/` 是遗留 Tauri 桌面端（待移除）。
 
 ---
 
-## 快速开始
+## 快速开始（现行 GUI）
 
-进行桌面端开发时，执行以下步骤：
+前置：Rust stable、Go（版本见 `gui-go/go.mod`）、mygo CLI（通过 `go tool mygo` 调用）。
 
-1. **安装前端依赖（首次运行）**:
-   ```powershell
-   cd gui
-   bun install
-   ```
+```powershell
+# 1. 编译 7 个转换器 CLI 到 gui-go/sidecars/
+cd gui-go
+go run ./cmd/prepare-sidecars          # release；开发可用 --debug
 
-2. **启动桌面端开发模式**:
-   ```powershell
-   bun run dev
-   ```
-   > **说明**: `bun run dev`（底层调用 `tauri dev`）直接加载原生 HTML/JS/CSS，不经过 Vite 等打包器。运行前会自动执行预处理脚本编译各转换器并注入至 Sidecar 目录。
+# 2. 构建桌面端安装包（go:embed 前端与 sidecar）
+go tool mygo build                     # 输出 build/windows-amd64/
+
+# 3. 本地 e2e / 自动化构建（可选）
+go build -tags e2e -o build/app-e2e.exe .
+```
+
+> 构建或重新构建前必须先结束正在运行的 `AfterChat Converter.exe`，否则 mygo 的 rename 会失败。
+
+日常预览也可以 `go tool mygo dev`：没有 `devUrl` 时直接读取 `frontendDist`（`gui-go/web`）并热重载。
 
 ---
 
@@ -26,94 +30,97 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `crates/afterchat-chatformat` | 输出契约公共库（纯 lib），提供模型定义、渲染与打包能力 |
-| `crates/afterchat-ai-studio` | Google AI Studio 转换器，产物二进制 `ai-studio` |
-| `crates/afterchat-cherry` | Cherry Studio 备份转换器，产物二进制 `cherry` |
-| `crates/afterchat-qwen` | Qwen 转换器，产物二进制 `qwen` |
-| `crates/afterchat-claude` | Claude 转换器，产物二进制 `claude` |
-| `crates/afterchat-rikka` | RikkaHub 备份转换器，产物二进制 `rikka` |
-| `gui` | 基于 Tauri + Bun 的桌面客户端，通过 Sidecar 调用上述转换器 |
-| `docs` | 格式契约、系统架构、GUI 规范及各转换器技术文档 |
+| `crates/afterchat-chatformat` | 输出契约公共库（纯 lib） |
+| `crates/afterchat-<platform>` | 7 个转换器：`ai-studio` / `cherry` / `qwen` / `claude` / `rikka` / `chatgpt` / `deepseek` |
+| `gui-go` | 现行桌面端：mygo + Go + 内嵌 Web 前端 + sidecar |
+| `gui` | 遗留 Tauri 1.6 桌面端，功能已由 `gui-go` 覆盖，计划移除 |
+| `docs` | 契约、架构、GUI 规范、转换器文档与交接 TODO |
 
-- **Workspace 管理**: 根目录 `Cargo.toml` 将所有 crate 及 `gui/src-tauri` 纳入 workspace members，共享统一的 `Cargo.lock` 与 `target/` 输出目录。
-- **独立运行**: 每个转换器均为独立的 crate，支持通过 `cargo run -p <pkg> -- <input>` 独立运行，亦可直接将输入文件拖拽至编译出的可执行文件上。
-- **命名规范**: Crate 包名与目录名均以 `afterchat-` 为前缀，二进制产物名保持简短（如 `rikka`、`claude`），桌面端 Sidecar 机制直接绑定该短名称。
+- 根 `Cargo.toml` 的 workspace members 仍包含 `gui/src-tauri`；移除 Tauri 时一并删除。
+- 每个转换器都可独立运行：`cargo run -p afterchat-<platform> -- <input>`。
+- 二进制名保持短名（`rikka`、`claude` 等），`gui-go` 直接按短名调度。
 
 ---
 
 ## 构建命令
 
-### 编译所有命令行转换器
+### 转换器 CLI
+
 ```powershell
-cargo build --release
+cargo build --release          # 全部 workspace 二进制
 ```
 
-### 构建桌面端发布安装包
+### 现行桌面端（mygo）
+
+```powershell
+cd gui-go
+go run ./cmd/prepare-sidecars
+go tool mygo build
+```
+
+产物：
+
+- `build/windows-amd64/AfterChat Converter.exe`
+- `build/windows-amd64/afterchat-converter-setup-<version>-amd64.exe`
+
+### 遗留桌面端（Tauri）
+
+仅在迁移完成前参考：
+
 ```powershell
 cd gui
-bun run build
+bun install
+bun run build                  # tauri build
 ```
-
-> **注意**: 执行 `cargo check -p afterchat-converter` 时，需要 `gui/src-tauri/bin/` 目录下已包含 Sidecar 文件；可提前执行 `bun run prepare:sidecars`。
 
 ---
 
 ## 测试
 
-执行工作区单元测试与集成测试：
-
 ```powershell
+# Rust：转换器与公共库
 cargo test --workspace --exclude afterchat-converter
+cargo fmt --all -- --check
+
+# Go：GUI 后端
+cd gui-go
+gofmt -l .
+go vet ./...
+go test ./...
 ```
 
-`afterchat-converter`（桌面端）编译依赖预先生成的 Sidecar 二进制，因此在工作区测试中显式排除；桌面端主要通过交互操作进行功能验证。
-
-`crates/afterchat-chatformat` 覆盖转义规则、文件命名、时间解析、会话排序、重名处理与失败报告生成；各转换器在 `tests/integration_cli.rs` 中通过合成测试数据断言 CLI 执行结果与 ZIP 包结构。
+`afterchat-converter`（Tauri 壳）依赖预生成的 sidecar，因此从 workspace 测试中排除；`gui-go` 的交互路径主要靠 e2e 自动化验证。
 
 ---
 
-## CI / CD 流程
+## CI / CD（现状）
 
-### 持续集成测试（`.github/workflows/ci.yml`）
+### CI（`.github/workflows/ci.yml`）
 
-在向 `master` 推送代码、提交 Pull Request 或手动触发时执行：
+1. `cargo fmt --all -- --check`
+2. 版本号一致性检查：`gui/package.json`、`gui/src-tauri/tauri.conf.json`、`gui/src-tauri/Cargo.toml`、`gui-go/mygo.json`
+3. Go：`gofmt -l`、`go vet`、`go test`
+4. Bun：`bun install --frozen-lockfile`（仅遗留 Tauri 前端）
+5. `cargo test --workspace --exclude afterchat-converter`
 
-1. 代码格式检查：`cargo fmt --all -- --check`
-2. 版本号一致性校验：检查 `gui/package.json`、`gui/src-tauri/Cargo.toml`、`gui/src-tauri/tauri.conf.json` 三处版本号是否完全一致
-3. 依赖锁定校验：`bun install --frozen-lockfile`（验证 `gui/bun.lock` 一致性）
-4. 运行测试：`cargo test --workspace --exclude afterchat-converter`
+> 版本检查只覆盖 4 处；页面显示的版本号（`gui-go/web/index.html`、`gui/src/index.html`）与 `Cargo.lock` 仍是手工同步。统一版本来源见 [HANDOFF.md](./HANDOFF.md) TODO。
 
-### 自动发布（`.github/workflows/release.yml`）
+### Release（`.github/workflows/release.yml`，现状）
 
-**发布版本号以 `gui/src-tauri/tauri.conf.json` 中的 `package.version` 为准。**
+当前仍以 `gui/package.json` 的版本为准，构建 **遗留 Tauri 版**、生成 NSIS 安装包与绿色包，并创建 `v<version>` tag / GitHub Release。
 
-发布流程：
-
-1. 同步更新以下三个配置文件中的版本号：
-   - `gui/package.json` → `version`
-   - `gui/src-tauri/Cargo.toml` → `[package] version`
-   - `gui/src-tauri/tauri.conf.json` → `package.version`
-2. 提交更改并推送到 `master` 分支；
-3. CI 检查对应 `v<version>` 标签：
-   - **标签已存在**：跳过发布流程；
-   - **标签不存在**：执行 GUI 与 Sidecar 构建 → 自动创建 `v<version>` Git 标签 → 创建 GitHub Release；
-4. 发布的产物包包括：
-   - `afterchat-converter_<version>_x64-setup.exe`：NSIS 安装包（包含桌面端与 5 个转换器）
-   - `afterchat-converter-<version>-windows-x64.zip`：绿色免安装压缩包（解压即可运行）
-
-> 发布流程仅使用 GitHub Actions 内置的 `GITHUB_TOKEN`，无需额外配置访问凭证。
+切换到 `gui-go` / 单 bin 的发布流水线是 TODO（见 [HANDOFF.md](./HANDOFF.md)）。
 
 ---
 
-## Monorepo 维护与扩展
+## 新增转换器
 
-### 新增转换器流程
+1. 新建 `crates/afterchat-<name>`，依赖 `afterchat-chatformat`；
+2. 在根 `Cargo.toml` 的 `members` 注册；
+3. 在 `gui-go/cmd/prepare-sidecars/main.go` 的 `binaries` 数组登记二进制名；
+4. 在 `gui-go/app.go` 增加 `converterKind` 常量并加入 `allConverters` 顺序；
+5. 在 `gui-go/web/main.js` 更新 `selectConverter` 与 `converterOutputsDirectory`；
+6. 更新 `gui-go/web/index.html` 的支持格式列表与帮助弹窗；
+7. 在 `docs/converters/` 补转换器规格。
 
-1. 在 `crates/afterchat-<name>` 目录下创建新 crate（配置 `Cargo.toml` 与 `src/`），引入公共依赖 `chatformat = { package = "afterchat-chatformat", path = "../afterchat-chatformat" }`；
-2. 在根目录 `Cargo.toml` 的 `members` 中注册该 crate；
-3. 在 `gui/scripts/prepare-sidecars.mjs` 的 `binaries` 配置数组中登记 `{ pkg, bin }`；
-4. 在 `gui/src-tauri/tauri.conf.json` 的 `tauri.bundle.externalBin` 中追加 `bin/<bin>`；
-5. 在 `gui/src-tauri/src/main.rs` 中的 `ConverterKind`、`ALL_CONVERTERS` 以及 Sidecar 名称映射中注册；
-6. 在 `gui/src/main.js` 中增加文件名匹配路由与输出类型判断；
-7. 更新 `gui/src/index.html` 中的支持格式列表；
-8. 编写对应文档 `docs/converters/<name>.md`，并在 `docs/ARCHITECTURE.md` 的数据映射表中补充说明。
+> 若 Tauri 版尚未移除，还需同步 `gui/scripts/prepare-sidecars.mjs`、`gui/src-tauri` 与 `gui/src/`；该路径随 Tauri 一起废弃。

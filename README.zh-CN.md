@@ -66,16 +66,16 @@ ai-studio prompt.json                # 转换 Google AI Studio 导出文件
 
 ## 源码构建
 
-如需自行编译，需要安装 Rust (stable) 与 [Bun](https://bun.sh/)：
+如需自行编译，需要安装 Rust (stable) 与 Go 1.27+：
 
 ```powershell
 # 编译命令行转换工具
 cargo build --release
 
-# 编译桌面图形应用（会自动打包命令行组件作为 sidecar）
-cd gui
-bun install
-bun run build
+# 编译桌面图形应用（前端与 sidecar 会内嵌进单个 exe）
+cd gui-go
+go run ./cmd/prepare-sidecars
+go tool mygo build
 ```
 
 ## 相关项目

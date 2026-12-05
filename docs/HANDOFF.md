@@ -1,58 +1,99 @@
-# 项目交接备忘录 (HANDOFF)
+# 交接与 TODO（临时沙盘）
 
-**日期**：2026-09-19  
-**当前状态**：文档优化已完成；ChatFormat 标准化已确立；工作区留有待审阅的未提交改动。
+> 这份文档是当前开发上下文与待办的入口，随工作推进直接改写；历史版本通过 `git log -- docs/HANDOFF.md` 追溯。
+>
+> 最后更新：2026-12-05 · 版本 0.4.1 · 提交 `2071912`
 
----
+## 当前状态
 
-## 1. 本次会话已完成的工作
+- 桌面端现行实现是 **`gui-go/`**：mygo（Go）外壳 + 内嵌 Web 前端 + 7 个 Rust 转换器 CLI（sidecar）。
+- `gui/`（Tauri 1.6）是遗留实现，功能已由 `gui-go` 覆盖，**计划移除**（见 TODO）。
+- 0.4.1 已在本地 `master` 提交（未 push）。失败态 UI 已封版，无已知阻塞 bug。
+- 7 个转换器 CLI：`ai-studio`、`cherry`、`qwen`、`claude`、`rikka`、`chatgpt`、`deepseek`。
 
-1. **全仓库文档措辞与风格优化**：
-   - 完成对 12 份核心文档的规范化修改，消除装饰性 Emoji、口语化表达与主观修辞，统一专业术语（如 Sidecar、独立 SQLite 数据库文件、保留原始时间戳等）；
-   - 严格保留了 [docs/CHATFORMAT.md](./docs/CHATFORMAT.md) 中用于数据解析的角色指示标记与转换算法；
-   - 执行 `cargo test --workspace --exclude afterchat-converter`，61 项单元测试与集成测试全部通过。
-   - 相关提交：`ecb6ce7 docs: 优化全量文档措辞与格式规范`。
+## 最近完成（0.4.1）
 
-2. **双语 README 建设与英文转正**：
-   - 创建了 [README_zh.md](./README_zh.md)，并将主 [README.md](./README.md) 转正为英文版，包含互跳链接；
-   - 明确定义了 AfterChat「采集 (Capture) → 归档 (Normalize & Store) → 价值发现 (Discover & Manage)」的全流程生态协同机制；
-   - 相关提交：`3396cb9 docs: 转正英文主 README 并新增 README_zh.md 双语支持`。
+- `InspectInput` 后缀白名单：`zip` / `json` / 无后缀 / 目录；其余直接标记 `rejected`，零 CLI spawn。
+- sidecar spawn 加 `HideWindow + CREATE_NO_WINDOW`，不再弹控制台黑框。
+- 失败文案四档映射：不识别 / 文件丢失 / 解析失败 / 兜底。
+- 处理中只显示 spinner；原始日志收进可展开详情。
+- 错误面板改为贴内容窄条（消息 180px、底边锚定、展开 312px）。
+- 长文案无缝跑马灯：双份文本 `translateX(0 → -50%)`，起步停 1s、18s/圈、接缝 28px。
+- 修复跑马灯内层缺少 `error-message-text` 类导致 transform 不生效的问题。
+- 删除无效的 `?v=N` 缓存击穿（实测 mygo / WebView2 不缓存内嵌前端）。
+- 帮助弹窗补 DeepSeek Exports；开关缩至 32×20。
+- 版本号 0.4.0 → 0.4.1（仍是多处复制，见 TODO）。
 
-3. **ChatFormat 规范地位升级**：
-   - 将 [docs/CHATFORMAT.md](./docs/CHATFORMAT.md) 升级为 **ChatFormat Specification RFC (1.0.0-draft)**，确立为 AfterChat 生态（Script、Converter、Desktop App）统一遵循的单一事实来源（Single Source of Truth）；
-   - 明确声明了双端官方参考实现：
-     - **导出端 (Web Capture)**：`AfterChat-Script` (JavaScript/TypeScript)
-     - **转换端 (Offline Migration)**：`AfterChat-Converter` (`crates/afterchat-chatformat` Rust 核心库)
-     - **消费端 (Workspace & Reader)**：`AfterChat Desktop App`
-   - 在中英文 README 中增加了「ChatFormat 规范标准」专章。
+## 架构速览
 
----
+```
+gui-go/
+├── main.go              # mygo 窗口：360×400 无边框透明
+├── app.go               # App 服务：InspectInput / RunConversion / 对话框 / Reveal
+├── dwm_windows.go       # Win11 圆角与边框色（Win10 no-op）
+├── spawn_windows.go     # CREATE_NO_WINDOW
+├── automation_e2e.go    # e2e 标签：automation 插件 + 内嵌 web
+├── cmd/prepare-sidecars # 编译 Rust CLI 到 sidecars/
+├── web/                 # index.html / main.js / styles.css
+└── sidecars/            # 7 个转换器二进制（go:embed 携带）
 
-## 2. 当前工作区未提交状态（Uncommitted Changes）
+crates/afterchat-chatformat    # 输出契约公共库
+crates/afterchat-<platform>    # 各平台解析器 + CLI
+gui/                           # 遗留 Tauri 桌面端（待移除）
+```
 
-按用户要求，以下文件的最新改动**已保留在工作区供审阅，尚未执行 Git 提交**：
-- `README.md`（新增 ChatFormat Specification 英文专章）
-- `README_zh.md`（新增 ChatFormat 规范标准中文专章）
-- `docs/CHATFORMAT.md`（升级为 Specification RFC 1.0.0-draft，补充生态参考实现表）
+交互主链路：
 
----
+1. 拖放 / 选择输入 → `App.InspectInput`（白名单校验）。
+2. 文件名预判转换器（`selectConverter`）；无法判定时 `RunConversion` 依次试全部 7 个。
+3. AfterChat 规范 ZIP 直接解包；其余拉起对应 sidecar（输入路径 + 可选 `-o`）。
+4. stdout/stderr 逐行通过 `Channel[string]` 回传；结束后展示成功 / 失败。
+5. 成功态展示「在文件管理器中显示」，4s 后或下一次拖放自动回落。
 
-## 3. 既定技术与合规决策备忘
+## 技术备忘（mygo / WebView2）
 
-1. **框架评估**：维持当前 **Tauri 1.6**，暂不升级 Tauri 2（项目需求简单，Tauri 1.6 稳定且无需重构权限与插件系统）。
-2. **开源许可证**：推荐采用 **AGPLv3**。
-   - 闭源本体通过命令行独立子进程（Fork-Exec）拉起转换器，符合 FSF 独立程序标准，**不会受到 AGPLv3 传染**；
-   - 能够有效防范第三方将转换器部署为云端 SaaS 服务进行白嫖。
-4. **ChatFormat 引用规范 (References RFC) 确立（2026-09-27 补充）**：
-   - 在 `docs/CHATFORMAT.md` 中新增 **4.4 全局引用与信源区**；
-   - 规定位于整场对话文末（不含 `---` 分隔线，空行承接）、正文角标紧凑连排 `[1][2]`、列表项必须采用 Markdown 超链接 `- [N] [标题](URL)`、URL 必须全局规范化去重。
+- **内嵌前端没有 HTTP 缓存**：`frontendHandler` 用 `http.FileServerFS` 服务 `embed.FS`，`ModTime` 为零 → 无 `Last-Modified` / `ETag` / `Cache-Control` / `Date`。两次构建只改内容、URL 不变，第二次直接拿到新文件；`Default/Cache` 为 0 字节。**不要再加 `?v=N`**。
+- **无边框透明窗口**：`Transparent: true` 必须配 `BackgroundColor: "#00000000"`；Win10 顶边 1px DWM 主题线用 `DisableShadow: true` 规避；`DWMWA_*` 圆角 / 边框色只对 Win11 生效。
+- **spawn 控制台子进程**：必须 `SysProcAttr{HideWindow: true, CreationFlags: 0x0800}`。
+- **`hidden` 属性会被 `display:flex` 覆盖**，需要显式补 `[hidden]{display:none}`。
+- **inline 元素的 `scrollWidth` 可能返回 0**；量内容宽度用 `offsetWidth`（inline 元素上 transform 无效，跑马灯内层必须是 inline-block / flex）。
+- **automation e2e**：`go build -tags e2e` + `MYGO_AUTOMATION=<socket>` + `mygo-automation` CLI；前端钩子 `window.__afterchat = { state, handleDrop, resetToReady, render }`；`wait --settle` 后再截图。
+- **sidecar**：`go:embed all:sidecars`，运行时解压到 `%LOCALAPPDATA%/<app name>/sidecars/<version>/`，大小一致则跳过。
+- **构建前先杀进程**：`go tool mygo build` 的 rename 会被运行中的 exe 卡住。
+- **版本号来源**：production 由 mygo 构建时注入；裸 `go build`（dev / e2e）回退读内嵌的 `mygo.json`。
 
----
+## 验证方式
 
-## 4. 下一个会话的待办任务 (Next Steps)
+```powershell
+cd gui-go
+Get-Process | ? { $_.Name -like "*AfterChat*" } | Stop-Process -Force
+go build -tags e2e -o build/app-e2e.exe .
+# 设 MYGO_AUTOMATION 后启动，再用 mygo-automation open/wait/eval/screenshot
+```
 
-1. **各端引用格式标准化落地**：
-   - 详细审计清单与多阶段改造方案见 `AfterChat-Script-Dev/HANDOFF-REFERENCES.md`；
-   - 将 `AfterChat-Script` 中其余适配器（Gemini、Grok、Sakana、ChatGPT、PPLX、国内诸模型）统一收敛至本 RFC 规范；
-2. **`afterchat-chatformat` Rust 核心库支持**：
-   - 评估在 `Conversation` 模型中增加 `references` 结构化支持并提供标准 Markdown 渲染能力。
+页面级截图用 `mygo-automation screenshot`；需要合成层证据时用 PowerShell DPI 感知的 `CopyFromScreen`。`testdata/*.png` 是可丢弃的调试截图，不入库。
+
+## TODO
+
+> 优先级由用户制定；下面暂按「待定」排列。完成后移入「最近完成」或直接删除。
+
+| 优先级 | 事项 | 目标 / 验收 | 备注 |
+| :--- | :--- | :--- | :--- |
+| 待定 | **合并单 bin** | 7 个 CLI（约 20 MB）合并为 clap 子命令单 bin（约 4–5 MB），exe 30 MB → 约 15 MB；`chatgpt` / `deepseek` 等子命令保持可用 | 需改 Rust workspace 与 `gui-go` 调用协议；短期可先只改 Go 侧：embed 时 zstd 压缩 sidecar |
+| 待定 | **发布流水线二期** | `release.yml` 从 Tauri 切到 `gui-go` / mygo；产出安装包 + 绿色包 + `v<version>` tag / GitHub Release | 与「移除 Tauri」「合并单 bin」联动，顺序需一起排 |
+| 待定 | **移除 Tauri GUI** | 删除 `gui/`、根 `Cargo.toml` 的 `gui/src-tauri` member、CI 里的 Bun / Tauri 版本检查、README 与 docs 的 Tauri 构建指引 | 先确认没有外部用户仍依赖 Tauri 版；`docs/GUI.md` 已切到 mygo 版 |
+| 待定 | **统一版本号位置** | 单一事实来源（建议根 `VERSION` 或 `gui-go/mygo.json`），构建、CI、页面展示、安装包全部读取它 | 当前人工维护 6 处：`gui-go/mygo.json`、`gui-go/web/index.html`、`gui/package.json`、`gui/src-tauri/{Cargo.toml,tauri.conf.json}`、`gui/src/index.html`；CI 只校验其中 4 处 |
+
+已确认**不进 TODO**：成功态 4s 自动回落、拖拽悬停高亮（DOM 模拟够用）。
+
+## 下次开场
+
+```powershell
+cd D:\Projects\Mutsumi\AfterThink\Converts\AfterChat-Converter\gui-go
+git status --short          # 文档整理可能还有未提交 diff
+git log --oneline -3        # 2071912 = 0.4.1 代码提交
+Get-Process | ? { $_.Name -like "*AfterChat*" } | Stop-Process -Force
+go build -tags e2e -o build/app-e2e.exe .
+```
+
+先从 TODO 里挑一项，确认优先级后再动手。

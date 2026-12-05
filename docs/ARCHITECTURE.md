@@ -20,7 +20,8 @@ crates/afterchat-chatformat   纯 lib，无文件 I/O（ZIP 写入除外，见 �
   └── zip.rs                  契约 §6：排序、条目命名、重名 -2/-3、失败报告、mtime
 
 crates/afterchat-<platform>   bin，输入解析与字段提取 → Conversation
-gui/                          基于 Tauri 的桌面客户端，通过 Sidecar 调用上述 bin
+gui-go/                       现行桌面端（mygo + Go），通过 Sidecar 调用上述 bin
+gui/                          遗留 Tauri 桌面端，功能已由 gui-go 覆盖，计划移除
 ```
 
 ### chatformat 数据模型
@@ -47,10 +48,12 @@ Role::{System, User, Assistant}
 | `qwen` | 导出的 sessions JSON | session 时间字段 | 助手名称 | `Conversation ID` |
 | `claude` | `conversations.json` | `created_at`（RFC3339 UTC 转换为本地时间） | 无 | — |
 | `rikka` | SQLite（`ConversationEntity` + `message_node`） | `createAt`（毫秒时间戳） | 助手名称 | `Conversation ID` / `Assistant` |
+| `chatgpt` | 官方导出 ZIP / JSON | `create_time`（epoch 秒） | 无 | `Conversation ID` |
+| `deepseek` | 官方导出 ZIP / 会话 JSON / 目录 | `inserted_at`（RFC3339） | 无 | `Conversation ID` / `URL`；`Model` 固定为 `DeepSeek` |
 
 ### 输出形态
 
-- `claude` / `cherry` / `qwen` / `rikka`：**统一输出 ZIP 压缩包**（`chat-export-{platform}-all-{ms}.zip`）。
+- `claude` / `cherry` / `qwen` / `rikka` / `chatgpt` / `deepseek`：**统一输出 ZIP 压缩包**（`chat-export-{platform}-all-{ms}.zip`）。
   - 无有效消息的空会话不生成独立的 `.md`，而是汇总记录至包内的 `export-failures.md`，进程正常退出。
 - `ai-studio`：**保持 Markdown 格式**（源数据通常为单会话结构，直接输出 `.md` 或 `.md` 目录树），不进行 ZIP 包装。
 
@@ -76,7 +79,7 @@ Role::{System, User, Assistant}
 
 - `crates/afterchat-chatformat`：单元测试覆盖字符转义、命名截断、时间解析、排序逻辑、重名处理与失败报告生成。
 - 转换器集成测试：每个转换器在 `tests/integration_cli.rs` 中使用**合成测试数据（Fixture）**验证完整 CLI 执行流程，断言 ZIP 条目名、排序、Metadata 与消息体结构。
-- GUI：`gui/` 下的路由逻辑为前端分支判断，变更时以手动交互验证为主。
+- GUI：现行 `gui-go/` 的状态机通过 e2e 自动化（`__afterchat` 钩子 + `mygo-automation`）验证；遗留 `gui/` 以手动交互为主。
 
 ---
 

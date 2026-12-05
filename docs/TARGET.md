@@ -62,8 +62,10 @@
 *   **路由策略**：前端根据输入文件名特征预判目标转换器，无法精确匹配时交由后端按序轮询探测：
     *   文件名包含 `cherry` -> 调用 `cherry`；
     *   文件名包含 `qwen` -> 调用 `qwen`；
-    *   文件名包含 `claude` -> 调用 `claude`；
+    *   文件名包含 `claude` / `batch` -> 调用 `claude`；
     *   文件名包含 `rikka` -> 调用 `rikka`；
+    *   文件名包含 `chatgpt` / `openai` -> 调用 `chatgpt`；
+    *   文件名包含 `deepseek` -> 调用 `deepseek`；
     *   其他情况（如包含 JSON 的文件夹或无显著特征的文件） -> 默认调用 `ai-studio` 或进入轮询；
 *   **参数组装**：
     *   输入路径：传入文件的绝对路径；
@@ -77,6 +79,6 @@
 
 ## 技术约束
 
-1.  **架构基础**：Tauri 桌面端应用；
-2.  **进程通信**：通过 Tauri Process API 调用 `bin/` 目录下的 Sidecar 二进制，保持转换器与 GUI 的松耦合；
+1.  **架构基础**：mygo（Go 后端 + 内嵌 Web 前端）桌面端；
+2.  **进程通信**：Go `os/exec` 调用 `%LOCALAPPDATA%` 下解压的 Sidecar 二进制，保持转换器与 GUI 的松耦合；
 3.  **平台兼容**：保持代码在 Windows 平台上的稳定运行，兼顾跨平台通用规范。

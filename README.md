@@ -66,16 +66,16 @@ ai-studio prompt.json                # Convert Google AI Studio export file
 
 ## Building from Source
 
-Prerequisites: Rust (stable) and [Bun](https://bun.sh/):
+Prerequisites: Rust (stable) and Go 1.27+.
 
 ```powershell
 # Build CLI converter binaries
 cargo build --release
 
-# Build desktop application (sidecar binaries are bundled automatically)
-cd gui
-bun install
-bun run build
+# Build the desktop app (frontend and sidecar binaries are embedded)
+cd gui-go
+go run ./cmd/prepare-sidecars
+go tool mygo build
 ```
 
 ## Related Projects
