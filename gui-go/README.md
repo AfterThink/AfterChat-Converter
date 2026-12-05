@@ -33,7 +33,7 @@ gui-go/
 ├── automation_e2e.go     # e2e 标签：automation 插件 + 前端内嵌（测试专用）
 ├── app_test.go           # 纯逻辑单元测试（CI 可跑）
 ├── cmd/prepare-sidecars  # 编译单 bin afterchat 并复制到 sidecars/
-├── mygo.json             # 应用配置（名称/标识/版本/前端目录）
+├── mygo.json             # 应用配置（名称/标识/版本/前端目录）；版本号唯一来源
 ├── web/                  # 前端（自旧 Tauri 版复用，仅换 API 层）
 ├── sidecars/             # afterchat 二进制（gitignore，构建时 go:embed）
 └── testdata/             # e2e 演示用的样本与截图
@@ -60,6 +60,10 @@ go run ./cmd/prepare-sidecars          # --debug 用 debug 构建更快
 
 # 2. 开发（改 .go 重编译重启，web/ 静态服务直接刷新）
 go tool mygo dev
+
+# 版本号只改 mygo.json；afterchat --version 由 Rust build script 读取，
+# 页面通过 App.Version 运行时读取。
+
 ```
 
 ## 构建

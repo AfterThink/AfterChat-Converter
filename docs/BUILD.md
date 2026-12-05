@@ -86,10 +86,11 @@ go test ./...
 ### CI（`.github/workflows/ci.yml`）
 
 1. `cargo fmt --all -- --check`
-2. Go：`gofmt -l`、`go vet`、`go test`
-3. `cargo test --workspace`
+2. 版本一致性：`gui-go/mygo.json` ↔ `afterchat --version`（后者由 `crates/afterchat-cli/build.rs` 读取前者注入）
+3. Go：`gofmt -l`、`go vet`、`go test`
+4. `cargo test --workspace`
 
-> 页面显示的版本号（`gui-go/web/index.html`）仍是手工同步；统一版本来源见 [HANDOFF.md](./HANDOFF.md) TODO。
+> 版本号单一来源是 **`gui-go/mygo.json`**：安装包由 mygo 读取；`afterchat --version` 由 build script 读取；页面通过 `App.Version` 运行时读取。不要再在 HTML / Cargo 包版本里手写应用版本。
 
 ### Release（`.github/workflows/release.yml`）
 

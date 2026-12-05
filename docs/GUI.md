@@ -71,7 +71,7 @@ gui-go/
 
 ### 3.6 国际化
 
-内置 `en` / `zh`，动态切换并持久化到 `localStorage`。帮助弹窗列出支持的导出格式与版本号。
+内置 `en` / `zh`，动态切换并持久化到 `localStorage`。帮助弹窗列出支持的导出格式；版本号通过 `App.Version` 运行时读取（唯一来源 `gui-go/mygo.json`）。
 
 ### 3.7 错误面板
 

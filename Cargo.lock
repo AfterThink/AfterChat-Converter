@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "afterchat-cli"
-version = "0.4.1"
+version = "0.1.0"
 dependencies = [
  "afterchat-ai-studio",
  "afterchat-chatformat",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "afterchat-source"
-version = "0.4.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",

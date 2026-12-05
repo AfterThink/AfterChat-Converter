@@ -29,6 +29,17 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check version consistency
+        shell: pwsh
+        run: |
+          $version = (Get-Content gui-go/mygo.json -Raw | ConvertFrom-Json).version
+          $cli = (cargo run --quiet -p afterchat-cli --bin afterchat -- --version) -replace '^afterchat\s+', ''
+          $cli = $cli.Trim()
+          Write-Host "mygo.json=$version afterchat=$cli"
+          if ($version -ne $cli) {
+            throw "version mismatch: gui-go/mygo.json=$version, afterchat --version=$cli"
+          }
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:

@@ -2,7 +2,7 @@
 
 > 这份文档是当前开发上下文与待办的入口，随工作推进直接改写；历史版本通过 `git log -- docs/HANDOFF.md` 追溯。
 >
-> 最后更新：2026-12-05 · 版本 0.4.1 · 分支 `feat/single-bin-cli` · 单 bin / 发布流水线 / 移除 Tauri 已完成（待合并回 master）
+> 最后更新：2026-12-05 · 版本 0.4.1 · 分支 `feat/single-bin-cli` · 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成（待合并回 master）
 
 ## 当前状态
 
@@ -13,7 +13,7 @@
 - `gui-go` 只调用 `afterchat inspect/auto --json`，Go 侧的后缀白名单、文件名预判、AfterChat 解包、输出路径猜测全部删除。
 - Rust 全 workspace 108 passed；`gui-go` 的 `go test ./...` 与 e2e 拖放脚本均通过。
 - 单 bin release：GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB。
-- 契约见 `docs/CLI.md`；分支 `feat/single-bin-cli` 已提交单 bin 与发布流水线，移除 Tauri 待提交，最后合并回 `master`。
+- 契约见 `docs/CLI.md`；分支 `feat/single-bin-cli` 已提交单 bin、发布流水线与移除 Tauri，版本统一待提交，最后合并回 `master`。
 
 ## 单 bin 迁移（已完成）
 
@@ -27,11 +27,12 @@
 - [x] review 后提交到 `feat/single-bin-cli`（`96d7b5e` / `19c18cd`）。
 - [ ] 合并回 `master`（大合并）。
 
-## 最近完成（单 bin / 发布流水线 / 移除 Tauri）
+## 最近完成（单 bin / 发布流水线 / 移除 Tauri / 统一版本）
 
 - `release.yml` 已从 Tauri 切到 `gui-go` / mygo：`prepare-sidecars` → `go tool mygo build` → 安装器 + 便携包 + 独立 CLI（`0556fbe`）。
 - 发布版本来源改为 `gui-go/mygo.json`；产物实测 GUI exe 16.0 MB、安装器 5.3 MB、CLI 6.1 MB。
 - 移除遗留 Tauri GUI：删除 `gui/` 与 `gui/src-tauri` workspace member；CI 去掉 Bun / Tauri 版本检查；docs 只保留历史对比，不再有 Tauri 构建指引。
+- 统一版本号：`gui-go/mygo.json` 是唯一应用版本来源；`afterchat --version` 由 `crates/afterchat-cli/build.rs` 读取注入；页面通过 `App.Version` 运行时读取；CI 校验两者一致。
 
 ## 最近完成（0.4.1）
 
@@ -100,9 +101,7 @@ go build -tags e2e -o build/app-e2e.exe .
 
 > 优先级由用户制定；下面暂按「待定」排列。完成后移入「最近完成」或直接删除。
 
-| 优先级 | 事项 | 目标 / 验收 | 备注 |
-| :--- | :--- | :--- | :--- |
-| 待定 | **统一版本号位置** | 单一事实来源（建议根 `VERSION` 或 `gui-go/mygo.json`），构建、CI、页面展示、安装包全部读取它 | 当前人工维护 3 处：`gui-go/mygo.json`、`gui-go/web/index.html`、`crates/afterchat-cli/Cargo.toml`（`afterchat-source` 也跟 0.4.1）；CI 暂无版本一致性检查 |
+当前没有未完成的计划项。剩余动作是把 `feat/single-bin-cli` 合并回 `master`，再按实际使用反馈开新 TODO。
 
 已确认**不进 TODO**：成功态 4s 自动回落、拖拽悬停高亮（DOM 模拟够用）。
 
@@ -110,10 +109,10 @@ go build -tags e2e -o build/app-e2e.exe .
 
 ```powershell
 cd D:\Projects\Mutsumi\AfterThink\Converts\AfterChat-Converter\gui-go
-git status --short          # 移除 Tauri 的改动待提交
-git log --oneline -3        # 单 bin + 发布流水线已提交；当前在 feat/single-bin-cli
+git status --short          # 统一版本的改动待提交
+git log --oneline -4        # 单 bin / 发布流水线 / 移除 Tauri 已提交；当前在 feat/single-bin-cli
 Get-Process | ? { $_.Name -like "*AfterChat*" } | Stop-Process -Force
 go build -tags e2e -o build/app-e2e.exe .
 ```
 
-先从 TODO 里挑一项，确认优先级后再动手。
+分支已清空 TODO，下一步是与 `master` 做大合并。

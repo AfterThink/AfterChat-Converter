@@ -17,7 +17,7 @@ use crate::source::{Confidence, OutputKind, Source};
 #[derive(Parser, Debug)]
 #[command(
     name = "afterchat",
-    version,
+    version = env!("AFTERCHAT_VERSION"),
     about = "Convert AI chat exports into AfterChat Markdown archives"
 )]
 struct Cli {
