@@ -43,10 +43,31 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
   build:
-    name: Build (windows-x64)
+    name: Build (${{ matrix.platform }})
     needs: detect-version
     if: needs.detect-version.outputs.should_release == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x64
+            target_dir: windows-amd64
+            installer_arch: amd64
+          - os: macos-15-intel
+            platform: macos-x64
+            target_dir: darwin-amd64
+          - os: macos-15
+            platform: macos-arm64
+            target_dir: darwin-arm64
+          - os: ubuntu-latest
+            platform: linux-x64
+            target_dir: linux-amd64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            target_dir: linux-arm64
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
@@ -63,45 +84,100 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
 
+      - name: Install zip (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zip
+
       - name: Prepare sidecar
         working-directory: gui-go
         run: go run ./cmd/prepare-sidecars
 
-      - name: Build desktop app
+      - name: Build desktop app (macOS)
+        if: runner.os == 'macOS'
+        working-directory: gui-go
+        run: go tool mygo build -sign -
+
+      - name: Build desktop app (Windows / Linux)
+        if: runner.os != 'macOS'
         working-directory: gui-go
         run: go tool mygo build
 
       - name: Package artifacts (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $version = "${{ needs.detect-version.outputs.version }}"
-          $zipName = "afterchat-converter-$version-windows-x64"
-          $buildDir = "gui-go/build/windows-amd64"
+          $platform = "${{ matrix.platform }}"
+          $buildDir = "gui-go/build/${{ matrix.target_dir }}"
           New-Item -ItemType Directory -Force dist | Out-Null
 
-          # NSIS installer
-          $installer = Get-ChildItem "$buildDir/*setup-$version-amd64.exe" -ErrorAction SilentlyContinue |
+          # GUI installer
+          $installer = Get-ChildItem "$buildDir/*setup-$version-${{ matrix.installer_arch }}.exe" -ErrorAction SilentlyContinue |
             Select-Object -First 1
           if (-not $installer) {
             throw "NSIS installer not found under $buildDir"
           }
-          Copy-Item $installer.FullName dist/
+          Copy-Item $installer.FullName "dist/afterchat-converter-$version-$platform-setup.exe"
 
-          # Portable bundle: GUI exe + standalone CLI (sidecar 已内嵌，CLI 方便脚本使用)
-          $portable = "dist/$zipName"
+          # GUI portable zip (GUI only)
+          $portable = "dist/afterchat-converter-$version-$platform-portable"
           New-Item -ItemType Directory -Force $portable | Out-Null
           Copy-Item "$buildDir/AfterChat Converter.exe" $portable/
-          Copy-Item target/release/afterchat.exe $portable/
-          Compress-Archive -Path "$portable/*" -DestinationPath "dist/$zipName.zip" -Force
+          Compress-Archive -Path "$portable/*" -DestinationPath "dist/afterchat-converter-$version-$platform-portable.zip" -Force
           Remove-Item -Recurse -Force $portable
 
-          # Standalone CLI artifact
-          Copy-Item target/release/afterchat.exe "dist/afterchat-$version-windows-x64.exe"
+          # CLI zip
+          $cli = "dist/afterchat-$version-$platform"
+          New-Item -ItemType Directory -Force $cli | Out-Null
+          Copy-Item target/release/afterchat.exe $cli/
+          Compress-Archive -Path "$cli/*" -DestinationPath "dist/afterchat-$version-$platform.zip" -Force
+          Remove-Item -Recurse -Force $cli
+
+      - name: Package artifacts (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.detect-version.outputs.version }}"
+          platform="${{ matrix.platform }}"
+          build_dir="gui-go/build/${{ matrix.target_dir }}"
+          mkdir -p dist
+
+          dmg=$(find "$build_dir" -maxdepth 1 -type f -name '*.dmg' | head -n 1)
+          if [ -z "$dmg" ]; then
+            echo "DMG not found under $build_dir" >&2
+            exit 1
+          fi
+          cp "$dmg" "dist/afterchat-converter-$version-$platform.dmg"
+
+          app=$(find "$build_dir" -maxdepth 1 -type d -name '*.app' | head -n 1)
+          if [ -n "$app" ]; then
+            ditto -c -k --sequesterRsrc --keepParent "$app" "dist/afterchat-converter-$version-$platform.zip"
+          fi
+
+          zip -j "dist/afterchat-$version-$platform.zip" target/release/afterchat
+
+      - name: Package artifacts (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.detect-version.outputs.version }}"
+          platform="${{ matrix.platform }}"
+          build_dir="gui-go/build/${{ matrix.target_dir }}"
+          mkdir -p dist
+
+          find "$build_dir" -maxdepth 1 -type f \
+            \( -name '*.tar.gz' -o -name '*.deb' -o -name '*.rpm' -o -name 'PKGBUILD' -o -name 'install.sh' \) \
+            -exec cp {} dist/ \;
+
+          zip -j "dist/afterchat-$version-$platform.zip" target/release/afterchat
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: artifacts-windows-x64
+          name: release-${{ matrix.platform }}
           path: dist/*
           if-no-files-found: error
 

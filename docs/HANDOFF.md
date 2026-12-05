@@ -2,17 +2,17 @@
 
 > 这份文档是当前开发上下文与待办的入口，随工作推进直接改写；历史版本通过 `git log -- docs/HANDOFF.md` 追溯。
 >
-> 最后更新：2026-12-05 · 版本 0.4.1 · 分支 `master`（本地）· 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成并合并
+> 最后更新：2026-12-05 · 版本 0.4.2 · 分支 `master`（本地）· 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成并合并
 
 ## 当前状态
 
 - 桌面端现行实现是 **`gui-go/`**：mygo（Go）外壳 + 内嵌 Web 前端 + 单个 Rust CLI `afterchat`（sidecar）。
 - 遗留 `gui/`（Tauri 1.6）已删除，仓库只保留 `gui-go/` 桌面端。
-- 0.4.1 已在本地 `master` 提交（未 push）。失败态 UI 已封版，无已知阻塞 bug。
+- 0.4.2 准备发布：全平台构建矩阵 + 分离的 GUI / CLI 产物。失败态 UI 已封版，无已知阻塞 bug。
 - **单 bin 迁移已完成**：7 个平台 crate 变成纯 lib，实现 `afterchat_source::Source`；唯一二进制 `afterchat` 支持 `auto` / `<source>` / `inspect` / `unpack` / `list`、`--json`、退出码。
 - `gui-go` 只调用 `afterchat inspect/auto --json`，Go 侧的后缀白名单、文件名预判、AfterChat 解包、输出路径猜测全部删除。
 - Rust 全 workspace 108 passed；`gui-go` 的 `go test ./...` 与 e2e 拖放脚本均通过。
-- 单 bin release：GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB。
+- 单 bin release：Windows GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB；0.4.2 起增加 macOS / Linux 与分离 zip。
 - 契约见 `docs/CLI.md`；`feat/single-bin-cli` 已合并回本地 `master`（未 push）。
 
 ## 单 bin 迁移（已完成）
@@ -33,6 +33,7 @@
 - 发布版本来源改为 `gui-go/mygo.json`；产物实测 GUI exe 16.0 MB、安装器 5.3 MB、CLI 6.1 MB。
 - 移除遗留 Tauri GUI：删除 `gui/` 与 `gui/src-tauri` workspace member；CI 去掉 Bun / Tauri 版本检查；docs 只保留历史对比，不再有 Tauri 构建指引。
 - 统一版本号：`gui-go/mygo.json` 是唯一应用版本来源；`afterchat --version` 由 `crates/afterchat-cli/build.rs` 读取注入；页面通过 `App.Version` 运行时读取；CI 校验两者一致。
+- 0.4.2 发布流水线改为矩阵：Windows x64、macOS x64 / arm64、Linux x64 / arm64；每个 GUI / CLI 产物单独上传，Windows 另出 GUI-only 便携 zip。
 
 ## 最近完成（0.4.1）
 
@@ -82,7 +83,7 @@ crates/afterchat-cli           # bin afterchat：CLI / JSON / 解包
 - **`hidden` 属性会被 `display:flex` 覆盖**，需要显式补 `[hidden]{display:none}`。
 - **inline 元素的 `scrollWidth` 可能返回 0**；量内容宽度用 `offsetWidth`（inline 元素上 transform 无效，跑马灯内层必须是 inline-block / flex）。
 - **automation e2e**：`go build -tags e2e` + `MYGO_AUTOMATION=<socket>` + `mygo-automation` CLI；前端钩子 `window.__afterchat = { state, handleDrop, resetToReady, render }`；`wait --settle` 后再截图。
-- **sidecar**：`go:embed all:sidecars`，运行时解压到 `%LOCALAPPDATA%/<app name>/sidecars/<version>/`，大小一致则跳过。
+- **sidecar**：`go:embed all:sidecars`，运行时解压到 `%LOCALAPPDATA%/<app name>/sidecars/<version>/`，内容一致则跳过。
 - **构建前先杀进程**：`go tool mygo build` 的 rename 会被运行中的 exe 卡住。
 - **版本号来源**：production 由 mygo 构建时注入；裸 `go build`（dev / e2e）回退读内嵌的 `mygo.json`。
 

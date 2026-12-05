@@ -94,14 +94,17 @@ go test ./...
 
 ### Release（`.github/workflows/release.yml`）
 
-以 `gui-go/mygo.json` 的版本为准：
+以 `gui-go/mygo.json` 的版本为准，矩阵构建：
 
-1. `go run ./cmd/prepare-sidecars` 编译 release 版 `afterchat`；
-2. `go tool mygo build` 产出 `gui-go/build/windows-amd64/`（GUI exe + NSIS 安装器）；
-3. 打包便携包（GUI exe + 独立 `afterchat.exe`）与独立 CLI；
-4. 创建 `v<version>` tag / GitHub Release。
+| 平台 | Runner | GUI 产物 | CLI 产物 |
+| --- | --- | --- | --- |
+| Windows x64 | `windows-latest` | NSIS 安装器 + GUI-only 便携 zip | `afterchat-<version>-windows-x64.zip` |
+| macOS x64 | `macos-15-intel` | `.dmg` + `.app` zip | `afterchat-<version>-macos-x64.zip` |
+| macOS arm64 | `macos-15` | `.dmg` + `.app` zip | `afterchat-<version>-macos-arm64.zip` |
+| Linux x64 | `ubuntu-latest` | mygo 的 `.tar.gz` / `.deb` / `.rpm` / `PKGBUILD` / `install.sh` | `afterchat-<version>-linux-x64.zip` |
+| Linux arm64 | `ubuntu-24.04-arm` | 同上 | `afterchat-<version>-linux-arm64.zip` |
 
-当前实测：GUI exe 16.0 MB，NSIS 安装器 5.3 MB，独立 `afterchat.exe` 6.1 MB。
+每个产物独立上传到 GitHub Release，不再把 GUI 和 CLI 混进同一个 zip。macOS 使用 ad-hoc 签名（`-sign -`），未做 Developer ID 签名/公证。
 
 ---
 
