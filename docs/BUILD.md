@@ -85,12 +85,16 @@ go test ./...
 
 ### CI（`.github/workflows/ci.yml`）
 
+矩阵：`windows-latest`、`macos-15-intel`、`macos-15`、`ubuntu-latest`、`ubuntu-24.04-arm`。每个平台都跑：
+
 1. `cargo fmt --all -- --check`
 2. 版本一致性：`gui-go/mygo.json` ↔ `afterchat --version`（后者由 `crates/afterchat-cli/build.rs` 读取前者注入）
 3. Go：`gofmt -l`、`go vet`、`go test`
 4. `cargo test --workspace`
 
 > 版本号单一来源是 **`gui-go/mygo.json`**：安装包由 mygo 读取；`afterchat --version` 由 build script 读取；页面通过 `App.Version` 运行时读取。不要再在 HTML / Cargo 包版本里手写应用版本。
+>
+> GUI 自动化 e2e 仍只在本地 Windows 跑；CI 只保证三平台编译与 CLI / Go 测试。见 [MAINTENANCE.md](./MAINTENANCE.md)。
 
 ### Release（`.github/workflows/release.yml`）
 

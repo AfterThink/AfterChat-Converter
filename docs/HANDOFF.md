@@ -2,18 +2,20 @@
 
 > 这份文档是当前开发上下文与待办的入口，随工作推进直接改写；历史版本通过 `git log -- docs/HANDOFF.md` 追溯。
 >
-> 最后更新：2026-12-05 · 版本 0.4.2 · 分支 `master`（本地）· 单 bin / 发布流水线 / 移除 Tauri / 统一版本已完成并合并
+> 最后更新：2026-12-05 · 版本 0.4.2 · 分支 `master` · 0.4.2 已发布 · 单 bin / 全平台流水线 / 移除 Tauri / 统一版本已完成
 
 ## 当前状态
 
 - 桌面端现行实现是 **`gui-go/`**：mygo（Go）外壳 + 内嵌 Web 前端 + 单个 Rust CLI `afterchat`（sidecar）。
 - 遗留 `gui/`（Tauri 1.6）已删除，仓库只保留 `gui-go/` 桌面端。
-- 0.4.2 准备发布：全平台构建矩阵 + 分离的 GUI / CLI 产物。失败态 UI 已封版，无已知阻塞 bug。
+- 0.4.2 已发布：全平台构建矩阵 + 分离的 GUI / CLI 产物，Release 五个构建目标全部成功。失败态 UI 已封版，无已知阻塞 bug。
 - **单 bin 迁移已完成**：7 个平台 crate 变成纯 lib，实现 `afterchat_source::Source`；唯一二进制 `afterchat` 支持 `auto` / `<source>` / `inspect` / `unpack` / `list`、`--json`、退出码。
 - `gui-go` 只调用 `afterchat inspect/auto --json`，Go 侧的后缀白名单、文件名预判、AfterChat 解包、输出路径猜测全部删除。
 - Rust 全 workspace 108 passed；`gui-go` 的 `go test ./...` 与 e2e 拖放脚本均通过。
 - 单 bin release：Windows GUI exe 16.0 MB、NSIS 安装器 5.3 MB、独立 `afterchat.exe` 6.1 MB；0.4.2 起增加 macOS / Linux 与分离 zip。
-- 契约见 `docs/CLI.md`；`feat/single-bin-cli` 已合并回本地 `master`（未 push）。
+- 契约见 `docs/CLI.md`；`feat/single-bin-cli` 已合并回 `master` 并推送。
+- 0.4.2 Release：https://github.com/AfterThink/AfterChat-Converter/releases/tag/v0.4.2
+- 维护与自动化判断见 `docs/MAINTENANCE.md`。
 
 ## 单 bin 迁移（已完成）
 
@@ -25,7 +27,7 @@
 - [x] `gui-go`：只调用 `afterchat inspect/auto --json`；删除 Go 侧白名单 / 预判 / 解包 / 输出路径预测。
 - [x] `prepare-sidecars` 只编译并复制 `afterchat`；GUI e2e 成功 / 失败路径均通过。
 - [x] review 后提交到 `feat/single-bin-cli`（`96d7b5e` / `19c18cd`）。
-- [x] 合并回 `master`（`d53ac86`，本地未 push）。
+- [x] 合并回 `master`（`d53ac86`）并推送。
 
 ## 最近完成（单 bin / 发布流水线 / 移除 Tauri / 统一版本）
 
@@ -34,6 +36,9 @@
 - 移除遗留 Tauri GUI：删除 `gui/` 与 `gui/src-tauri` workspace member；CI 去掉 Bun / Tauri 版本检查；docs 只保留历史对比，不再有 Tauri 构建指引。
 - 统一版本号：`gui-go/mygo.json` 是唯一应用版本来源；`afterchat --version` 由 `crates/afterchat-cli/build.rs` 读取注入；页面通过 `App.Version` 运行时读取；CI 校验两者一致。
 - 0.4.2 发布流水线改为矩阵：Windows x64、macOS x64 / arm64、Linux x64 / arm64；每个 GUI / CLI 产物单独上传，Windows 另出 GUI-only 便携 zip。
+- 0.4.2 Release 实跑成功：CI 2m15s、release 8m14s，19 个独立产物已上传。
+- CI 扩展为 Windows / macOS / Linux 三平台矩阵；Go 缓存指向 `gui-go/go.sum`。
+- `prepare-sidecars` / `ensureSidecar` 改为内容比较，修复同尺寸版本不更新。
 
 ## 最近完成（0.4.1）
 
@@ -102,7 +107,7 @@ go build -tags e2e -o build/app-e2e.exe .
 
 > 优先级由用户制定；下面暂按「待定」排列。完成后移入「最近完成」或直接删除。
 
-当前没有未完成的计划项。剩余动作是把 `feat/single-bin-cli` 合并回 `master`，再按实际使用反馈开新 TODO。
+当前没有未完成的计划项。下一步按实际使用反馈开新 TODO；维护边界与自动化盲区见 `docs/MAINTENANCE.md`。
 
 已确认**不进 TODO**：成功态 4s 自动回落、拖拽悬停高亮（DOM 模拟够用）。
 
@@ -111,9 +116,9 @@ go build -tags e2e -o build/app-e2e.exe .
 ```powershell
 cd D:\Projects\Mutsumi\AfterThink\Converts\AfterChat-Converter\gui-go
 git status --short          # 应为干净
-git log --oneline -4        # master 已包含单 bin / 发布流水线 / 移除 Tauri / 统一版本
+git log --oneline -4        # master 已包含 0.4.2 全平台发布
 Get-Process | ? { $_.Name -like "*AfterChat*" } | Stop-Process -Force
 go build -tags e2e -o build/app-e2e.exe .
 ```
 
-分支已清空 TODO，且已合并回本地 `master`；下一步是按实际使用反馈开新 TODO。
+0.4.2 已发布，TODO 为空；下一步是按实际使用反馈开新 TODO，发版按 `docs/MAINTENANCE.md` 的 Runbook 操作。

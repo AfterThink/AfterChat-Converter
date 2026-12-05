@@ -4,7 +4,7 @@
   <a href="https://github.com/AfterThink/AfterChat-Converter/releases">
     <img src="https://img.shields.io/github/v/release/AfterThink/AfterChat-Converter?style=for-the-badge&logo=github&color=blue" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows" alt="Platform: Windows" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4B5563?style=for-the-badge" alt="Platform: Windows, macOS, Linux" />
   <a href="./LICENSE">
     <img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=for-the-badge" alt="License: AGPL-3.0" />
   </a>
@@ -27,6 +27,11 @@
 ## 下载与安装
 
 直接前往 [Releases 页面](https://github.com/AfterThink/AfterChat-Converter/releases) 获取预编译程序。
+
+- **Windows x64**：`*-windows-x64-setup.exe`，或仅 GUI 的 `*-portable.zip`
+- **macOS**：`*-macos-x64.dmg` / `*-macos-arm64.dmg`（ad-hoc 签名，未公证）
+- **Linux**：`.tar.gz`、`.deb`、`.rpm`、`PKGBUILD` 与 `install.sh`
+- **仅 CLI**：`afterchat-<version>-<platform>.zip`
 
 ## 支持的备份来源
 

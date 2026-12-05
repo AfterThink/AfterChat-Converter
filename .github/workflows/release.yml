@@ -77,6 +77,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: gui-go/go.mod
+          cache-dependency-path: gui-go/go.sum
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable

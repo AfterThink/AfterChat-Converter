@@ -11,8 +11,12 @@ env:
 
 jobs:
   test:
-    name: Test (windows-x64)
-    runs-on: windows-latest
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, macos-15, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
@@ -44,6 +48,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: gui-go/go.mod
+          cache-dependency-path: gui-go/go.sum
 
       - name: Check gui-go formatting
         working-directory: gui-go
