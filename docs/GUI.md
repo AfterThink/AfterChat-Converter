@@ -88,7 +88,7 @@ gui-go/
 
 ### 4.2 运行时解压
 
-`ensureSidecar` 把内嵌的 `afterchat` 写到 `%LOCALAPPDATA%/<App Name>/sidecars/<version>/`；目标文件大小一致则跳过。版本号变化会自然切换到新目录。
+`ensureSidecar` 把内嵌的 `afterchat` 写到 `%LOCALAPPDATA%/<App Name>/sidecars/<version>/`；目标文件内容一致则跳过。版本号变化会自然切换到新目录。
 
 ### 4.3 子进程启动
 

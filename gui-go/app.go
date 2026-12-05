@@ -382,7 +382,7 @@ var (
 )
 
 // ensureSidecar 把内嵌的 afterchat 二进制解压到用户缓存目录，按版本分目录，
-// 已存在且大小一致时跳过。
+// 已存在且内容一致时跳过。
 func ensureSidecar() (string, error) {
 	sidecarOnce.Do(func() {
 		version := mygo.App.Version()
@@ -416,7 +416,7 @@ func ensureSidecar() (string, error) {
 			return
 		}
 		target := filepath.Join(dir, name)
-		if st, err := os.Stat(target); err == nil && st.Size() == int64(len(data)) {
+		if existing, err := os.ReadFile(target); err == nil && bytes.Equal(existing, data) {
 			sidecarPath = target
 			return
 		}

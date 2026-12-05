@@ -42,7 +42,7 @@ gui-go/
 ### Sidecar 打包：go:embed（选型理由）
 
 单个 `afterchat` CLI 通过 `go:embed` 打进 Go 可执行文件，运行时解压到
-`%LOCALAPPDATA%` 缓存目录（按版本分目录、大小一致即跳过）后 spawn。
+`%LOCALAPPDATA%` 缓存目录（按版本分目录、内容一致即跳过）后 spawn。
 选择嵌入而非随包分发独立文件的理由：
 
 1. **单文件分发**：无旧 Tauri 版 `-triple` 后缀命名、无平台目录结构问题，安装器

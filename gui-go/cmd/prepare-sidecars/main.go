@@ -8,6 +8,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"log"
@@ -77,7 +78,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if existing, err := os.ReadFile(target); err == nil && len(existing) == len(data) {
+		if existing, err := os.ReadFile(target); err == nil && bytes.Equal(existing, data) {
 			fmt.Printf("skipped %s (up to date)\n", bin)
 			continue
 		}
